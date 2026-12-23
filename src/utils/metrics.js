@@ -121,9 +121,9 @@ export function expireBadge(expireDate) {
 export function ipStackInfo(server) {
   const v4 = String(server.ip_v4 ?? '').trim() === '1'
   const v6 = String(server.ip_v6 ?? '').trim() === '1'
-  if (v4 && v6) return { kind: 'dual', label: t('双栈 IPv4/6', 'Dual IPv4/6'), short: 'IPv4/6' }
-  if (v4) return { kind: 'v4', label: 'IPv4', short: 'IPv4' }
-  if (v6) return { kind: 'v6', label: 'IPv6', short: 'IPv6' }
+  if (v4 && v6) return { kind: 'dual', label: 'IPv4/6' }
+  if (v4) return { kind: 'v4', label: 'IPv4' }
+  if (v6) return { kind: 'v6', label: 'IPv6' }
   return null
 }
 export function serverTags(server) {

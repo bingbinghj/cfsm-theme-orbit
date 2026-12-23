@@ -176,7 +176,6 @@ i { width:6px; height:6px; border-radius:50%; background:currentColor; display:b
   -webkit-mask-image:none; mask-image:none;
 }
 .home-block[data-section="backhaul"].is-editing > :not(.block-bar) { margin-top:0 }
-.block-hint { font-size:11.5px; color:var(--muted); font-weight:450; margin-left:4px }
 .server-slot { min-width:0; transition:opacity .16s ease,transform .16s ease }
 .server-slot.is-editing { cursor:grab; user-select:none }
 .server-slot.is-editing:active { cursor:grabbing }
@@ -283,20 +282,26 @@ button.stat-card[aria-pressed=true] {
 .projection canvas,.projection img { position:absolute; width:100%; height:100%; pointer-events:none }
 .projection canvas { filter:drop-shadow(0 3px 14px #378ac52e) }
 .projection img { border-radius:12px }
-.marker { position:absolute; width:20px; height:20px; border-radius:50%; transform:translate(-50%,-50%); color:white }
+.marker {
+  position:absolute; left:0; top:0; width:20px; height:20px; border-radius:50%; color:white;
+  transition:none !important; will-change:transform,opacity; backface-visibility:hidden;
+}
+.marker:hover { background:transparent }
 .marker::before { content:""; position:absolute; height:7px; width:7px; background:#83ffe4; border:1px solid white; border-radius:50%; box-shadow:0 0 0 4px #26efb442,0 0 13px 4px #27f9b68a }
 :root[data-mode=light] .marker::before { background:#00a17e; box-shadow:0 0 0 3px #00886422,0 0 8px #007b6099 }
 .world .projection .marker.offline::before { background:#ff5369; box-shadow:0 0 0 4px #fe52682e,0 0 10px #ff5369a6 }
-.marker:hover,.marker:focus-visible,.marker.selected { z-index:4; color:white }
+.marker:hover,.marker:focus-visible,.marker.selected { z-index:4; color:white; opacity:1 !important }
 .marker span {
-  position:absolute; left:23px; white-space:nowrap; max-width:126px; overflow:hidden; text-overflow:ellipsis;
+  position:absolute; left:50%; bottom:19px; transform:translateX(-50%);
+  white-space:nowrap; max-width:126px; overflow:hidden; text-overflow:ellipsis;
   font-size:11px; background:#0b2239e0; backdrop-filter:blur(6px); border:1px solid #a6dbfb44; border-radius:7px;
-  padding:2px 7px; line-height:16px; pointer-events:none
+  padding:2px 7px; line-height:16px; pointer-events:none;
+  opacity:1; transition:opacity .2s ease,border-color .16s ease;
+  backface-visibility:hidden; -webkit-font-smoothing:antialiased;
 }
-.marker.flip span { left:auto; right:23px }
 .marker b { margin-left:5px; color:#78ffdb }
-.marker .crowded { display:none }
-.marker:hover span,.marker:focus-visible span,.marker.selected span { display:block; border-color:#78ffdb }
+.marker .crowded { opacity:0 }
+.marker:hover span,.marker:focus-visible span,.marker.selected span { opacity:1; border-color:#78ffdb }
 .map-tools { display:flex; flex-wrap:wrap; justify-content:center; gap:8px }
 .segment,.search,select { border:1px solid var(--line); background:var(--soft); border-radius:var(--control-radius); color:var(--sub) }
 .map-tools .segment {

@@ -28,6 +28,7 @@ const rad = Math.PI / 180
 let width = 0, height = 0, lat = 0, lon = 0
 let offsetX = 0, offsetY = 0
 let globe, drag, observer, visibilityObserver, animation, disposed, lastFrame, initializing
+const visibleLabels = new Set()
 const entries = computed(() => Object.keys(props.regions).filter(code => coordinates[code]))
 function center() {
   const code = props.selected || [...entries.value].sort((a,b) => props.regions[b] - props.regions[a])[0]
@@ -69,25 +70,37 @@ function draw() {
     const delta = b * rad - lon
     const y = Math.sin(latitude)
     const z = Math.cos(latitude) * Math.cos(delta)
-    if (!flat.value && z * Math.cos(lat) + y * Math.sin(lat) < .04) continue
+    const depth = flat.value ? 1 : z * Math.cos(lat) + y * Math.sin(lat)
+    if (!flat.value && depth < .04) continue
     const left = width/2 + (flat.value ? offsetX + b / 360 * mapWidth : r * Math.cos(latitude) * Math.sin(delta))
     const top = height/2 + (flat.value ? offsetY - a / 360 * mapWidth : -r * (y * Math.cos(lat) - z * Math.sin(lat)))
     if (left < 0 || left > width || top < 0 || top > height) continue
-    points.push({ code, left, top })
+    const edgeFade = flat.value ? 1 : Math.min(1, Math.max(0, (depth - .04) / .18))
+    points.push({ code, left, top, depth, edgeFade })
   }
-  points.sort((a,b) => Number(b.code === props.selected) - Number(a.code === props.selected))
+  points.sort((a,b) =>
+    Number(b.code === props.selected) - Number(a.code === props.selected) ||
+    (props.regions[b.code] || 0) - (props.regions[a.code] || 0) ||
+    a.code.localeCompare(b.code)
+  )
   const labels = []
+  const nextVisible = new Set()
   for (const point of points) {
-    point.flip = point.left > width - 104
-    const x = point.left + (point.flip ? -48 : 48)
-    const near = p => Math.abs(point.top - p.top) < 25
-    if (preferences.map === 'globe' && !fallback.value && point.top >= 13 && point.top <= height - 13 &&
-        !labels.some(p => near(p) && Math.abs(x - p.x) < 90) &&
-        !points.some(p => p !== point && near(p) && Math.abs(x - p.left) < 49)) {
+    const wasShown = visibleLabels.has(point.code)
+    const minX = wasShown ? 76 : 90
+    const minY = wasShown ? 22 : 28
+    const minEdge = wasShown ? .35 : .48
+    if (preferences.map === 'globe' && !fallback.value &&
+        point.edgeFade > minEdge && point.top >= 26 && point.top <= height - 10 &&
+        point.left >= 44 && point.left <= width - 44 &&
+        !labels.some(p => Math.abs(point.top - p.top) < minY && Math.abs(point.left - p.left) < minX)) {
       point.show = true
-      labels.push({ x, top: point.top })
+      nextVisible.add(point.code)
+      labels.push({ left: point.left, top: point.top })
     }
   }
+  visibleLabels.clear()
+  for (const code of nextVisible) visibleLabels.add(code)
   markers.value = points
 }
 function setZoom(value) {
@@ -136,8 +149,9 @@ function move(e) {
 }
 function tick(now) {
   if (!spinning.value || !pageActive.value) return
-  if (now - lastFrame >= 30) {
-    lon += .00009 * Math.min(100, now - lastFrame)
+  const dt = Math.min(50, Math.max(0, now - lastFrame))
+  if (dt > 0) {
+    lon += .00009 * dt
     lastFrame = now
     draw()
   }
@@ -249,10 +263,9 @@ onUnmounted(() => {
       <img v-if="flat" :src="atlas" :style="flatStyle" draggable="false" alt="" @error="failure = t('地图加载失败','Map unavailable')">
       <canvas v-show="!flat" ref="canvas" @webglcontextlost="fallback = true" />
       <button v-for="point in markers" :key="point.code" class="marker"
-        :class="{ selected: selected === point.code, flip: point.flip, offline: !online[point.code] }"
-        :title="regionName(point.code) + ' · ' + regions[point.code]"
+        :class="{ selected: selected === point.code, offline: !online[point.code] }"
         :aria-label="regionName(point.code) + ' ' + regions[point.code]"
-        :style="{ left: point.left + 'px', top: point.top + 'px' }"
+        :style="{ transform: `translate3d(${point.left}px, ${point.top}px, 0) translate(-50%, -50%)`, opacity: point.edgeFade }"
         @click="emit('select', point.code)">
         <span :class="{ crowded: !point.show }">{{ regionName(point.code) }}<b>{{ regions[point.code] }}</b></span>
       </button>

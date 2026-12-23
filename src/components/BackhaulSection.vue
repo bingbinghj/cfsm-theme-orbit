@@ -1,15 +1,13 @@
 <script setup>
-import { computed, inject, onUnmounted, ref } from 'vue'
-import { Route, ArrowUpRight, Globe, HelpCircle, SlidersVertical } from 'lucide-vue-next'
+import { computed, onUnmounted, ref } from 'vue'
+import { Route, ArrowUpRight, Globe } from 'lucide-vue-next'
 import { isDark, orderedProbes, sites, t } from '../utils/config'
 import { lineName, numeric, probes, regionName, sampled } from '../utils/metrics'
-import { backhaulRow, defaultProbeTargets, formatLoss, formatPing, latencyTone } from '../utils/backhaul'
+import { backhaulRow, formatLoss, formatPing, latencyTone } from '../utils/backhaul'
 import Spark from './Spark.vue'
 
 const props = defineProps({ servers: Array })
-const openAppearance = inject('openAppearance', null)
 const onlyIssues = ref(false)
-const showHelp = ref(false)
 const narrowQuery = matchMedia('(max-width: 740px)')
 const compact = ref(narrowQuery.matches)
 const onViewport = e => { compact.value = e.matches }
@@ -50,10 +48,6 @@ const serverLink = server => ({
   params: { id: server.id },
   query: server.siteIndex ? { site: server.siteIndex } : {}
 })
-const targetSummary = computed(() => {
-  const config = sites[0]?.config || {}
-  return defaultProbeTargets.map(([key, host]) => [lineName(config, key), host])
-})
 </script>
 
 <template>
@@ -63,8 +57,6 @@ const targetSummary = computed(() => {
         <span class="section-icon"><Route /></span>
         <h2 id="backhaul-heading">{{ t('三网回程', 'Backhaul Routes') }}</h2>
         <span class="count-pill">{{ visible.length }}</span>
-        <button class="info-pill" type="button" :aria-expanded="showHelp" :title="t('探测地址与设置说明', 'Probe targets & setup')"
-          @click="showHelp = !showHelp"><HelpCircle /><span>{{ t('地址说明', 'Setup') }}</span></button>
       </div>
       <div class="backhaul-meta">
         <span class="chip tone-great">{{ t('极佳', 'Excellent') }} <b>{{ summary.excellent }}</b></span>
@@ -73,28 +65,6 @@ const targetSummary = computed(() => {
         <div class="segment backhaul-filter" role="group" :aria-label="t('回程筛选', 'Backhaul filter')">
           <button :aria-pressed="!onlyIssues" @click="onlyIssues = false">{{ t('全部', 'All') }}</button>
           <button :aria-pressed="onlyIssues" @click="onlyIssues = true">{{ t('仅异常', 'Issues') }}</button>
-        </div>
-      </div>
-    </div>
-
-    <div v-if="showHelp" class="backhaul-help glass">
-      <div class="bh-help-grid">
-        <div>
-          <strong>{{ t('默认探测目标地址', 'Default probe targets') }}</strong>
-          <p>{{ t('CF-Server-Monitor 支持最多 8 路延迟探测节点，公开接口仅返回名称与实测数据；默认目标如下：', 'CFSM supports up to 8 probe nodes; public API exposes names and readings only. Defaults:') }}</p>
-          <div class="bh-targets">
-            <span v-for="[name, host] in targetSummary" :key="host" class="bh-target-pill">
-              <b>{{ name }}</b><code>{{ host }}</code>
-            </span>
-          </div>
-        </div>
-        <div>
-          <strong>{{ t('如何自定义线路与节点', 'How to customize') }}</strong>
-          <p>{{ t('1. 在「管理后台 → 设置 → 延迟探测节点」中修改各节点名称与 host[:port] 目标（单机可在编辑节点中覆盖）。', '1. Edit node names and host[:port] targets in Admin → Settings → Ping Nodes (or per-server settings).') }}</p>
-          <p>{{ t('2. 在服务器「标签」中添加如 CT:CN2 GIA,CU:9929,CM:CMIN2 可自动识别并显示线路徽章。', '2. Add tags like CT:CN2 GIA,CU:9929,CM:CMIN2 on a server to display route badges.') }}</p>
-          <div v-if="openAppearance" class="inline bh-help-actions">
-            <button class="pill-btn" type="button" @click="openAppearance('widgets')"><SlidersVertical />{{ t('排序或筛选探测节点', 'Order / filter probe nodes') }}</button>
-          </div>
         </div>
       </div>
     </div>

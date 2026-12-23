@@ -76,7 +76,7 @@ const lines = computed(() => {
 <template>
   <article class="server glass" :class="{ offline: !s.online, editing: editable }">
     <div v-if="editable" class="server-edit-bar">
-      <span class="inline"><GripVertical class="mini-grip" /><small>{{ t('拖动排序','Drag to sort') }}</small></span>
+      <GripVertical class="mini-grip" />
       <div class="inline">
         <button type="button" :title="t('前移','Move earlier')" @click.stop="emit('move-up')"><ChevronUp /></button>
         <button type="button" :title="t('后移','Move later')" @click.stop="emit('move-down')"><ChevronDown /></button>
@@ -89,17 +89,16 @@ const lines = computed(() => {
 
       <div v-if="hasMeta" class="card-meta">
         <div class="meta-left">
-          <span v-if="priceText" class="meta-pill meta-price" :title="t('付费价值','Price')">
+          <span v-if="priceText" class="meta-pill meta-price">
             <Wallet />{{ priceText }}
           </span>
-          <span v-if="expire" class="meta-pill meta-expire" :class="'tone-' + expire.tone"
-            :title="expire.tooltip" :data-tip="expire.tooltip">
+          <span v-if="expire" class="meta-pill meta-expire" :class="'tone-' + expire.tone" :aria-label="expire.tooltip">
             <CalendarClock />{{ expire.short }}
             <span class="tip-bubble" role="tooltip">{{ expire.tooltip }}</span>
           </span>
         </div>
         <div class="meta-right">
-          <span v-if="ipStack" class="meta-pill meta-ip" :class="'ip-' + ipStack.kind" :title="ipStack.label">
+          <span v-if="ipStack" class="meta-pill meta-ip" :class="'ip-' + ipStack.kind">
             <Network />{{ ipStack.label }}
           </span>
           <span v-for="(tag, idx) in tags" :key="tag" class="meta-pill meta-tag" :class="'tag-c' + (idx % 4)">
@@ -135,9 +134,9 @@ const lines = computed(() => {
       </div>
 
       <div class="rates">
-        <span :title="t('实时上行','Live uplink')"><ArrowUp />{{ s.online ? bytes(s.net_out_speed, true) : '–' }}</span>
-        <span :title="t('实时下行','Live downlink')"><ArrowDown />{{ s.online ? bytes(s.net_in_speed, true) : '–' }}</span>
-        <span :title="t('运行时间','Uptime')"><Clock3 />{{ uptime(s.boot_time, s.last_updated) }}</span>
+        <span><ArrowUp />{{ s.online ? bytes(s.net_out_speed, true) : '–' }}</span>
+        <span><ArrowDown />{{ s.online ? bytes(s.net_in_speed, true) : '–' }}</span>
+        <span><Clock3 />{{ uptime(s.boot_time, s.last_updated) }}</span>
       </div>
 
       <div class="lines" :class="{ multi: lines.length > 4 }" v-if="lines.length">

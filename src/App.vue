@@ -175,10 +175,10 @@ async function save() {
   </main>
 
   <div v-if="layoutEditing" class="layout-dock glass" role="region" :aria-label="t('拖动排序工具栏','Layout reorder dock')">
-    <span class="dock-label"><ArrowUpDown />{{ t('拖动排序模式：拖拽板块或单个 VPS 卡片调整顺序','Reorder mode: drag sections or VPS cards') }}</span>
+    <span class="dock-label"><ArrowUpDown />{{ t('拖动排序','Reorder') }}</span>
     <div class="inline dock-actions">
       <button type="button" class="pill-btn" @click="saveBrowser(false)"><Monitor />{{ t('保存到此浏览器','Save locally') }}</button>
-      <button type="button" class="bar-pill" @click="resetLayoutOrder"><Undo2 />{{ t('恢复默认顺序','Reset order') }}</button>
+      <button type="button" class="bar-pill" @click="resetLayoutOrder"><Undo2 />{{ t('恢复默认','Reset') }}</button>
       <button type="button" class="pill-btn dock-done" @click="layoutEditing = false"><Check />{{ t('完成','Done') }}</button>
     </div>
     <small v-if="feedback" class="dock-feedback" role="status">{{ feedback }}</small>
@@ -278,12 +278,12 @@ async function save() {
 
         <template v-else-if="drawerTab === 'widgets'">
           <button type="button" class="launch-reorder" @click="enterLayoutEditing">
-            <ArrowUpDown /><span>{{ t('在页面上直接拖动排序（含单个 VPS）','Drag & reorder on page (incl. VPS)') }}</span>
+            <ArrowUpDown /><span>{{ t('页面拖动排序','Drag on page') }}</span>
           </button>
 
           <section class="settings-section">
             <div class="row">
-              <h3 class="section-title">{{ t('首页板块顺序（可拖动）','Home Sections (Drag)') }}</h3>
+              <h3 class="section-title">{{ t('首页板块','Home Sections') }}</h3>
               <button class="link-btn" type="button" @click="resetLayoutOrder">{{ t('恢复顺序','Reset') }}</button>
             </div>
             <div class="drag-list" role="list" :aria-label="t('首页板块顺序','Home section order')">
@@ -313,7 +313,7 @@ async function save() {
 
           <section class="settings-section">
             <div class="row">
-              <h3 class="section-title">{{ t('首页子控件开关（可拖动）','Home Sub-Widgets (Drag)') }}</h3>
+              <h3 class="section-title">{{ t('首页控件','Home Widgets') }}</h3>
               <button class="link-btn" type="button" @click="setFlagGroup(preferences.widgets, 'all'); preferences.backhaul = true">{{ t('全部开启','Enable all') }}</button>
             </div>
             <div class="drag-list compact-list" role="group" :aria-label="t('首页子控件开关','Home sub-widgets')">
@@ -335,7 +335,7 @@ async function save() {
 
           <section class="settings-section">
             <div class="row">
-              <h3 class="section-title">{{ t('探测节点顺序与显示（可拖动）','Probe Nodes (Drag & toggle)') }}</h3>
+              <h3 class="section-title">{{ t('探测节点','Probe Nodes') }}</h3>
               <button class="link-btn" type="button" @click="setAllProbes">{{ t('全部显示','Show all') }}</button>
             </div>
             <div class="drag-list compact-list" role="group" :aria-label="t('探测节点显示','Visible probe nodes')">
@@ -358,12 +358,12 @@ async function save() {
 
         <template v-else>
           <button type="button" class="launch-reorder" @click="enterLayoutEditing">
-            <ArrowUpDown /><span>{{ t('在详情页直接拖动排序','Drag & reorder directly on detail page') }}</span>
+            <ArrowUpDown /><span>{{ t('页面拖动排序','Drag on page') }}</span>
           </button>
 
           <section class="settings-section">
             <div class="row">
-              <h3 class="section-title">{{ t('探针详情基础信息（可拖动）','Server Info Fields (Drag)') }}</h3>
+              <h3 class="section-title">{{ t('基础信息','Server Info') }}</h3>
               <div class="inline">
                 <button class="link-btn" type="button" @click="setFlagGroup(preferences.detailInfo, 'all')">{{ t('全选','All') }}</button>
                 <button class="link-btn" type="button" @click="setFlagGroup(preferences.detailInfo, 'core', ['uptime','os','cpu','memory_disk','load','live_speed'])">{{ t('精简','Compact') }}</button>
@@ -389,7 +389,7 @@ async function save() {
 
           <section class="settings-section">
             <div class="row">
-              <h3 class="section-title">{{ t('探针详情监控图表（可拖动）','Monitoring Charts (Drag)') }}</h3>
+              <h3 class="section-title">{{ t('监控图表','Charts') }}</h3>
               <div class="inline">
                 <button class="link-btn" type="button" @click="setFlagGroup(preferences.detailCharts, 'all')">{{ t('全选','All') }}</button>
                 <button class="link-btn" type="button" @click="setFlagGroup(preferences.detailCharts, 'core', ['backhaul','cpu','memory','network','load','ping','loss'])">{{ t('核心','Core') }}</button>

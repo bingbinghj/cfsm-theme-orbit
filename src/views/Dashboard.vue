@@ -154,7 +154,6 @@ const filters = reactive({ search: '', region: '', status: '' })
         <span class="inline block-drag-title">
           <GripVertical class="drag-icon" />
           <strong>{{ sectionLabel(section) }}</strong>
-          <small v-if="section === 'servers'" class="block-hint">{{ t('可拖动下方单个 VPS 卡片排序','Drag VPS cards below to reorder') }}</small>
         </span>
         <div class="inline block-bar-actions">
           <button v-if="section === 'overview' && showStats && showFlows" type="button" class="bar-pill"

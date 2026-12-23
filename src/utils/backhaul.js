@@ -2,12 +2,6 @@ import { orderedProbes, sites, t } from './config'
 import { lineName, numeric, probeValue, sampled } from './metrics'
 
 export const carriers = ['ct', 'cu', 'cm']
-export const defaultProbeTargets = [
-  ['ct', 'gd-ct-dualstack.ip.zstaticcdn.com'],
-  ['cu', 'gd-cu-dualstack.ip.zstaticcdn.com'],
-  ['cm', 'gd-cm-dualstack.ip.zstaticcdn.com'],
-  ['bd', 'ip.zstaticcdn.com']
-]
 
 const carrierPatterns = {
   ct: /\b(CN2\s*GIA|CN2\s*GT|CN2|CTGNet|CTG|163|AS4809|AS4134)\b/i,
