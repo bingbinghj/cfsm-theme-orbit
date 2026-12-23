@@ -260,4 +260,4 @@ SOFTWARE.
 
 Reference locations: https://github.com/google/dspl/blob/master/samples/google/canonical/countries.csv
 
-Default favicon: https://github.com/huilang-me/CF-Server-Monitor/blob/main/public/favicon.png
+Default favicon: https://github.com/huilang-me/CF-Server-Monitor/blob/main/public/favicon.ico
