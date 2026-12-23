@@ -1,0 +1,8 @@
+node_modules/
+dist/
+.work/
+.env*
+*.zip
+*.log
+Start-CFSM.ps1
+Open-CFSM.cmd

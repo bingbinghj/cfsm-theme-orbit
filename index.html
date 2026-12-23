@@ -1,0 +1,27 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+    <meta name="color-scheme" content="dark light">
+    <link rel="icon" href="./src/favicon.png">
+    <meta name="apiBase" content="">
+    <title>&#8203;</title>
+    <script>
+      // CFSM injects a site title. A zero-width character prevents URL fallback.
+      if (document.title !== '\u200b') document.title = '\u200b'
+    </script>
+  </head>
+  <body>
+    <div id="app"><p style="text-align:center">正在加载监控面板… / Loading monitor…</p></div>
+    <div id="challenge" hidden></div>
+    <script>
+      window.addEventListener('error', function (event) {
+        if (event.target.matches?.('script[type=module], link[rel=stylesheet]')) {
+          document.getElementById('app').textContent = '资源加载失败 / Asset failed to load: ' + (event.target.src || event.target.href)
+        }
+      }, true)
+    </script>
+    <script type="module" src="/src/main.js"></script>
+  </body>
+</html>
