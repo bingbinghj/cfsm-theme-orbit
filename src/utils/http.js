@@ -2,6 +2,7 @@ import { adminURL, primary, t } from './config'
 
 export const jwt = () => localStorage.getItem('jwt_token')
 const cacheKey = site => site === primary ? 'turnstile_verified' : 'turnstile_verified:' + site.origin
+const challengeReloadKey = 'orbit.cf.challenge.reload'
 let widgetScript
 let queue = Promise.resolve()
 
@@ -41,17 +42,43 @@ async function challenge(site) {
   }
 }
 
+function isCloudflareChallenge(response) {
+  if (response.headers.get('cf-mitigated') === 'challenge') return true
+  const type = response.headers.get('content-type') || ''
+  return response.status === 403 && type.includes('text/html')
+}
+
+function tryChallengeReload(site) {
+  if (site.origin !== location.origin) return false
+  try {
+    const last = Number(sessionStorage.getItem(challengeReloadKey) || 0)
+    if (Date.now() - last < 15000) return false
+    sessionStorage.setItem(challengeReloadKey, String(Date.now()))
+    location.reload()
+    return true
+  } catch {
+    return false
+  }
+}
+
 async function send(site, path, headers, body) {
   const token = jwt()
   if (token) headers.Authorization = 'Bearer ' + token
   if (body) headers['Content-Type'] = 'application/json'
   const response = await fetch(site.origin + path, {
-    headers, method: body ? 'POST' : 'GET', body: body && JSON.stringify(body),
+    headers,
+    method: body ? 'POST' : 'GET',
+    body: body && JSON.stringify(body),
+    credentials: site.origin === location.origin ? 'same-origin' : 'omit',
     signal: AbortSignal.timeout(20000)
   })
   if (response.status === 401) {
     localStorage.removeItem('jwt_token')
     location.assign(adminURL(site))
+  }
+  if (isCloudflareChallenge(response)) {
+    tryChallengeReload(site)
+    throw Object.assign(new Error(t('触发 Cloudflare 安全质询，正在刷新验证…', 'Cloudflare security challenge detected, refreshing…')), { status: 403, challenge: true })
   }
   const data = await response.json().catch(() => null)
   if (!response.ok || data === null) {
@@ -97,7 +124,7 @@ export async function request(site, path, body) {
     try {
       return await send(site, path, { 'X-Turnstile-Verified': proof }, body)
     } catch (error) {
-      if (error.status !== 403) throw error
+      if (error.status !== 403 || error.challenge) throw error
       if (localStorage.getItem(key) === proof) localStorage.removeItem(key)
       if (attempt) throw error
     }

@@ -39,8 +39,31 @@ const showMap = computed(() => preferences.map !== 'hidden')
 const showTotals = computed(() => showStats.value || showFlows.value)
 const showOverview = computed(() => showTotals.value || showMap.value)
 
+const serverKey = s => `${s.siteIndex}:${s.id}`
+const orderedServers = computed(() => {
+  const list = servers.value
+  const order = preferences.serverOrder
+  if (!order.length) return list
+  const rank = new Map(order.map((key, idx) => [key, idx]))
+  return [...list].sort((a, b) => {
+    const ra = rank.has(serverKey(a)) ? rank.get(serverKey(a)) : 1e9
+    const rb = rank.has(serverKey(b)) ? rank.get(serverKey(b)) : 1e9
+    return ra - rb
+  })
+})
+function ensureServerOrder() {
+  const currentKeys = orderedServers.value.map(serverKey)
+  if (preferences.serverOrder.length !== currentKeys.length ||
+      currentKeys.some((k, i) => preferences.serverOrder[i] !== k)) {
+    preferences.serverOrder = currentKeys
+  }
+  return preferences.serverOrder
+}
+
 const sectionDrag = useDragOrder(() => preferences.homeOrder)
 const overviewDrag = useDragOrder(() => preferences.overviewOrder)
+const serverDrag = useDragOrder(ensureServerOrder)
+
 const sectionLabel = key => {
   const found = homeSectionKeys.find(([id]) => id === key)
   return found ? t(found[1], found[2]) : key
@@ -65,10 +88,10 @@ function hideSection(key) {
 
 const regionTabs = ref()
 const regionCode = server => /^[A-Z]{2}$/.test(server.region) ? server.region : 'unknown'
-const onlineRegions = computed(() => Object.fromEntries(servers.value.filter(s => s.online).map(s => [s.region, true])))
+const onlineRegions = computed(() => Object.fromEntries(orderedServers.value.filter(s => s.online).map(s => [s.region, true])))
 const regions = computed(() => {
   const result = {}
-  for (const s of servers.value) {
+  for (const s of orderedServers.value) {
     const code = regionCode(s)
     result[code] = (result[code] || 0) + 1
   }
@@ -96,7 +119,7 @@ function clearFilters() {
 function pickRegion(code) {
   filters.region = filters.region === code ? '' : code
 }
-const filtered = computed(() => servers.value.filter(s => {
+const filtered = computed(() => orderedServers.value.filter(s => {
   if (filters.region && regionCode(s) !== filters.region) return false
   if (filters.status === 'busy' && !(s.online && (s.cpu >= 80 || ratio(s.ram_used,s.ram_total) >= 80))) return false
   if (filters.status === 'online' && !s.online || filters.status === 'offline' && s.online) return false
@@ -122,16 +145,16 @@ const filters = reactive({ search: '', region: '', status: '' })
         'is-dragging': sectionDrag.dragging.value === section,
         'is-drag-over': sectionDrag.over.value === section
       }"
-      :draggable="layoutEditing"
-      @dragstart="layoutEditing && sectionDrag.onDragStart(section, $event)"
-      @dragover="layoutEditing && sectionDrag.onDragOver(section, $event)"
-      @drop="layoutEditing && sectionDrag.onDrop(section, $event)"
-      @dragend="sectionDrag.onDragEnd">
+      @dragover="layoutEditing && sectionDrag.dragging.value && sectionDrag.onDragOver(section, $event)"
+      @drop="layoutEditing && sectionDrag.dragging.value && sectionDrag.onDrop(section, $event)">
 
-      <div v-if="layoutEditing" class="block-bar glass">
+      <div v-if="layoutEditing" class="block-bar glass" draggable="true"
+        @dragstart="sectionDrag.onDragStart(section, $event)"
+        @dragend="sectionDrag.onDragEnd">
         <span class="inline block-drag-title">
           <GripVertical class="drag-icon" />
           <strong>{{ sectionLabel(section) }}</strong>
+          <small v-if="section === 'servers'" class="block-hint">{{ t('可拖动下方单个 VPS 卡片排序','Drag VPS cards below to reorder') }}</small>
         </span>
         <div class="inline block-bar-actions">
           <button v-if="section === 'overview' && showStats && showFlows" type="button" class="bar-pill"
@@ -152,13 +175,7 @@ const filters = reactive({ search: '', region: '', status: '' })
         :class="{ compact: !showMap || !showTotals, 'map-left': preferences.mapSide === 'left' && showMap && showTotals }">
         <div v-if="showTotals" class="totals" :class="{ 'single-block': !showStats || !showFlows }">
           <template v-for="sub in preferences.overviewOrder" :key="sub">
-            <div v-if="sub === 'stats' && showStats" class="numbers overview-sub"
-              :class="{ 'is-sub-editing': layoutEditing, 'is-dragging': overviewDrag.dragging.value === 'stats' }"
-              :draggable="layoutEditing"
-              @dragstart.stop="layoutEditing && overviewDrag.onDragStart('stats', $event)"
-              @dragover.stop="layoutEditing && overviewDrag.onDragOver('stats', $event)"
-              @drop.stop="layoutEditing && overviewDrag.onDrop('stats', $event)"
-              @dragend.stop="overviewDrag.onDragEnd">
+            <div v-if="sub === 'stats' && showStats" class="numbers overview-sub">
               <button v-for="[key,label,icon] in counts" :key="key" class="stat-card glass" :class="key"
                 :aria-pressed="key === 'total' ? undefined : filters.status === key"
                 @click="key === 'total' ? clearFilters() : filters.status = filters.status === key ? '' : key">
@@ -177,13 +194,7 @@ const filters = reactive({ search: '', region: '', status: '' })
               </div>
             </div>
 
-            <div v-else-if="sub === 'flows' && showFlows" class="flows overview-sub"
-              :class="{ 'is-sub-editing': layoutEditing, 'is-dragging': overviewDrag.dragging.value === 'flows' }"
-              :draggable="layoutEditing"
-              @dragstart.stop="layoutEditing && overviewDrag.onDragStart('flows', $event)"
-              @dragover.stop="layoutEditing && overviewDrag.onDragOver('flows', $event)"
-              @drop.stop="layoutEditing && overviewDrag.onDrop('flows', $event)"
-              @dragend.stop="overviewDrag.onDragEnd">
+            <div v-else-if="sub === 'flows' && showFlows" class="flows overview-sub">
               <div v-for="[direction, label, icon, speed, traffic, color] in flows" :key="direction" :class="direction" class="flow-card glass">
                 <div class="flow-label"><span class="flow-icon"><component :is="icon" /></span>{{ label }}</div>
                 <div class="speed">{{ speed[0] }} <small>{{ speed[1] }}</small></div>
@@ -201,7 +212,7 @@ const filters = reactive({ search: '', region: '', status: '' })
       <section v-else-if="section === 'toolbar'" class="toolbar glass">
         <div class="tabs" role="group" :aria-label="t('地区','Region')">
           <button :class="{ active: !filters.region }" :aria-pressed="!filters.region" @click="filters.region = ''">
-            {{ t('全部节点','All servers') }} <span>{{ servers.length }}</span>
+            {{ t('全部节点','All servers') }} <span>{{ orderedServers.length }}</span>
           </button>
           <div class="region-tabs" ref="regionTabs">
             <button v-for="(count,code) in regions" :key="code" :class="{ active: filters.region === code }"
@@ -232,11 +243,26 @@ const filters = reactive({ search: '', region: '', status: '' })
 
       <template v-else-if="section === 'servers'">
         <div class="grid" :class="{ list: preferences.layout === 'list' }">
-          <ServerCard v-for="s in filtered" :key="s.siteIndex + ':' + s.id" :server="s"/>
+          <div v-for="s in filtered" :key="serverKey(s)" class="server-slot"
+            :data-server="serverKey(s)"
+            :class="{
+              'is-editing': layoutEditing,
+              'is-dragging': serverDrag.dragging.value === serverKey(s),
+              'is-drag-over': serverDrag.over.value === serverKey(s)
+            }"
+            :draggable="layoutEditing"
+            @dragstart.stop="layoutEditing && serverDrag.onDragStart(serverKey(s), $event)"
+            @dragover.stop="layoutEditing && serverDrag.dragging.value && serverDrag.onDragOver(serverKey(s), $event)"
+            @drop.stop="layoutEditing && serverDrag.dragging.value && serverDrag.onDrop(serverKey(s), $event)"
+            @dragend.stop="serverDrag.onDragEnd">
+            <ServerCard :server="s" :editable="layoutEditing"
+              @move-up="serverDrag.step(serverKey(s), -1)"
+              @move-down="serverDrag.step(serverKey(s), 1)" />
+          </div>
         </div>
         <div v-if="!filtered.length" class="empty glass">
-          {{ loading ? t('加载中…','Loading…') : servers.length ? t('没有匹配的节点','No matches') : t('暂无节点','No servers') }}
-          <button v-if="servers.length" @click="clearFilters"><X />{{ t('清除筛选','Clear filters') }}</button>
+          {{ loading ? t('加载中…','Loading…') : orderedServers.length ? t('没有匹配的节点','No matches') : t('暂无节点','No servers') }}
+          <button v-if="orderedServers.length" @click="clearFilters"><X />{{ t('清除筛选','Clear filters') }}</button>
         </div>
       </template>
 

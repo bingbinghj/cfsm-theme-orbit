@@ -101,13 +101,65 @@ export function regionName(code) {
   if (!names.has(locale)) names.set(locale, new Intl.DisplayNames([locale], { type: 'region' }))
   return names.get(locale).of(code.toUpperCase())
 }
+export function expireBadge(expireDate) {
+  const raw = String(expireDate ?? '').trim()
+  if (!raw) return null
+  const dateOnly = raw.match(/^(\d{4}-\d{2}-\d{2})/)?.[1] || raw
+  const target = new Date(raw.includes('T') ? raw : raw + 'T23:59:59').getTime()
+  if (!Number.isFinite(target)) return { short: dateOnly, date: dateOnly, tooltip: t('到期时间：','Expires: ') + dateOnly, tone: 'normal' }
+  const days = Math.ceil((target - Date.now()) / 86400000)
+  const tooltip = t('到期时间：','Expires: ') + dateOnly
+  if (days < 0) return { short: t('已过期','Expired'), date: dateOnly, tooltip: `${tooltip} (${t(`已过期 ${Math.abs(days)} 天`, `expired ${Math.abs(days)}d ago`)})`, tone: 'bad' }
+  if (days === 0) return { short: t('今日到期','Due today'), date: dateOnly, tooltip, tone: 'warn' }
+  return {
+    short: t(`剩余 ${days} 天`, `${days}d left`),
+    date: dateOnly,
+    tooltip,
+    tone: days <= 14 ? 'warn' : 'good'
+  }
+}
+export function ipStackInfo(server) {
+  const v4 = String(server.ip_v4 ?? '').trim() === '1'
+  const v6 = String(server.ip_v6 ?? '').trim() === '1'
+  if (v4 && v6) return { kind: 'dual', label: t('双栈 IPv4/6', 'Dual IPv4/6'), short: 'IPv4/6' }
+  if (v4) return { kind: 'v4', label: 'IPv4', short: 'IPv4' }
+  if (v6) return { kind: 'v6', label: 'IPv6', short: 'IPv6' }
+  return null
+}
+export function serverTags(server) {
+  return String(server.tags || '')
+    .split(',')
+    .map(item => item.trim())
+    .filter(Boolean)
+}
+export function trafficCalcLabel(server) {
+  return {
+    ul: t('仅上行', 'Upload only'),
+    dl: t('仅下行', 'Download only'),
+    max: t('单向最大', 'Max direction')
+  }[server.traffic_calc_type] || t('双向计费', 'Bidirectional')
+}
 export function price(server) {
-  const value = String(server.price ?? '').trim()
-  if (!value) return ''
-  if (['0','-1'].includes(value)) return t('免费', 'Free')
-  const cycle = server.billing_cycle
-  const cycles = { month: t('月','mo'), year: t('年','yr'), quarter: t('季','qtr'), day: t('天','d') }
-  return (server.currency || '') + value + (cycle ? '/' + (cycles[cycle] || cycle) : '')
+  const raw = String(server.price ?? '').trim()
+  if (!raw) return ''
+  const num = Number.parseFloat(raw.replace(/,/g, ''))
+  if (raw === '-1' || raw === '0' || (Number.isFinite(num) && num <= 0)) return t('免费', 'Free')
+  const display = Number.isFinite(num) ? (Number.isInteger(num) ? String(num) : num.toFixed(2).replace(/0$/, '')) : raw
+  const cycleKey = String(server.billing_cycle || '').trim().toLowerCase()
+  const cycles = {
+    month: t('月','mo'), mo: t('月','mo'), monthly: t('月','mo'), 月: t('月','mo'),
+    quarter: t('季','qtr'), quarterly: t('季','qtr'), 季: t('季','qtr'), 季度: t('季','qtr'),
+    half_year: t('半年','6mo'), halfyear: t('半年','6mo'), 半年: t('半年','6mo'),
+    year: t('年','yr'), yearly: t('年','yr'), annual: t('年','yr'), 年: t('年','yr'),
+    two_years: t('2年','2yr'), 两年: t('2年','2yr'),
+    three_years: t('3年','3yr'), 三年: t('3年','3yr'),
+    four_years: t('4年','4yr'), 四年: t('4年','4yr'),
+    five_years: t('5年','5yr'), 五年: t('5年','5yr'),
+    day: t('天','d')
+  }
+  const currency = server.currency === '￥' ? '¥' : (server.currency || '')
+  const cycleText = cycleKey ? (cycles[cycleKey] || server.billing_cycle) : ''
+  return currency + display + (cycleText ? '/' + cycleText : '')
 }
 export function monthly(server) {
   const rx = Number(server.net_rx_monthly) || 0

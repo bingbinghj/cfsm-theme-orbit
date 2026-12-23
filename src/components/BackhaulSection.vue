@@ -1,9 +1,9 @@
 <script setup>
 import { computed, inject, onUnmounted, ref } from 'vue'
-import { Route, ArrowUpRight, Globe, HelpCircle, SlidersVertical, ExternalLink } from 'lucide-vue-next'
-import { adminURL, isDark, orderedProbes, sites, t } from '../utils/config'
-import { lineName, numeric, regionName, sampled } from '../utils/metrics'
-import { backhaulRow, carriers, defaultProbeTargets, formatLoss, formatPing, latencyTone } from '../utils/backhaul'
+import { Route, ArrowUpRight, Globe, HelpCircle, SlidersVertical } from 'lucide-vue-next'
+import { isDark, orderedProbes, sites, t } from '../utils/config'
+import { lineName, numeric, probes, regionName, sampled } from '../utils/metrics'
+import { backhaulRow, defaultProbeTargets, formatLoss, formatPing, latencyTone } from '../utils/backhaul'
 import Spark from './Spark.vue'
 
 const props = defineProps({ servers: Array })
@@ -31,16 +31,17 @@ const summary = computed(() => {
   }
   return { excellent, good, volatile }
 })
-const activeCarriers = computed(() => orderedProbes().filter(key => carriers.includes(key)))
-const hasExtras = computed(() => rows.value.some(row => row.extras.length > 0))
-const carrierHeaders = computed(() => {
+const activeColumns = computed(() => {
   const config = sites[0]?.config || {}
-  return activeCarriers.value.map(key => [key, lineName(config, key) + t('回程', '')])
+  return orderedProbes()
+    .filter(key => rows.value.some(row => row.byKey[key]))
+    .map(key => [key, lineName(config, key)])
 })
-const sparkColors = computed(() => isDark.value
-  ? { ct: '#50e5b5', cu: '#7cbbff', cm: '#ffc078' }
-  : { ct: '#00816a', cu: '#256dc0', cm: '#b66609' }
+const palette = computed(() => isDark.value
+  ? ['#50e5b5', '#7cbbff', '#ffc078', '#cc9eff', '#ff869b', '#7de0ea', '#b5d979', '#c9bcff']
+  : ['#00816a', '#256dc0', '#b66609', '#8348c8', '#c63656', '#097d8a', '#558a24', '#5f4ec0']
 )
+const sparkColor = key => palette.value[Math.max(0, probes.indexOf(key)) % palette.value.length]
 const flagUrl = server => /^[a-z]{2}$/i.test(server.region)
   ? sites[server.siteIndex].origin + '/flags/' + server.region.toLowerCase() + '.svg'
   : ''
@@ -79,8 +80,8 @@ const targetSummary = computed(() => {
     <div v-if="showHelp" class="backhaul-help glass">
       <div class="bh-help-grid">
         <div>
-          <strong>{{ t('探测目标地址来源', 'Probe targets') }}</strong>
-          <p>{{ t('CF-Server-Monitor 支持最多 8 个延迟探测节点（三网 + BGP + 自定义节点 1–4）。出于隐私保护，公开接口仅返回名称与实测值；可在后台修改全局或单机目标：', 'CFSM supports up to 8 latency probe nodes (CT/CU/CM/BGP + Node 1–4). Public API only exposes names and metrics; edit targets in Admin:') }}</p>
+          <strong>{{ t('默认探测目标地址', 'Default probe targets') }}</strong>
+          <p>{{ t('CF-Server-Monitor 支持最多 8 路延迟探测节点，公开接口仅返回名称与实测数据；默认目标如下：', 'CFSM supports up to 8 probe nodes; public API exposes names and readings only. Defaults:') }}</p>
           <div class="bh-targets">
             <span v-for="[name, host] in targetSummary" :key="host" class="bh-target-pill">
               <b>{{ name }}</b><code>{{ host }}</code>
@@ -88,12 +89,11 @@ const targetSummary = computed(() => {
           </div>
         </div>
         <div>
-          <strong>{{ t('如何自定义配置', 'How to configure') }}</strong>
-          <p>{{ t('1. 前往「管理后台 → 设置 → 延迟探测节点」自定义各节点名称和 host[:port] 地址（单机可在编辑节点中覆盖）。', '1. Open Admin → Settings → Ping Nodes to set node names and host[:port] targets (or override per server).') }}</p>
-          <p>{{ t('2. 在节点「标签」中填写如 CT:CN2 GIA,CU:9929,CM:CMIN2 可自动显示线路徽章。', '2. Add tags like CT:CN2 GIA,CU:9929,CM:CMIN2 on a server to show route badges.') }}</p>
-          <div class="inline bh-help-actions">
-            <a class="pill-btn" :href="adminURL()"><ExternalLink />{{ t('去后台配置节点', 'Configure in Admin') }}</a>
-            <button v-if="openAppearance" class="pill-btn" type="button" @click="openAppearance('widgets')"><SlidersVertical />{{ t('选择显示哪些探测节点', 'Filter probe nodes') }}</button>
+          <strong>{{ t('如何自定义线路与节点', 'How to customize') }}</strong>
+          <p>{{ t('1. 在「管理后台 → 设置 → 延迟探测节点」中修改各节点名称与 host[:port] 目标（单机可在编辑节点中覆盖）。', '1. Edit node names and host[:port] targets in Admin → Settings → Ping Nodes (or per-server settings).') }}</p>
+          <p>{{ t('2. 在服务器「标签」中添加如 CT:CN2 GIA,CU:9929,CM:CMIN2 可自动识别并显示线路徽章。', '2. Add tags like CT:CN2 GIA,CU:9929,CM:CMIN2 on a server to display route badges.') }}</p>
+          <div v-if="openAppearance" class="inline bh-help-actions">
+            <button class="pill-btn" type="button" @click="openAppearance('widgets')"><SlidersVertical />{{ t('排序或筛选探测节点', 'Order / filter probe nodes') }}</button>
           </div>
         </div>
       </div>
@@ -109,8 +109,7 @@ const targetSummary = computed(() => {
             <thead>
               <tr>
                 <th>{{ t('节点', 'Server') }}</th>
-                <th v-for="[key, title] in carrierHeaders" :key="key">{{ title }}</th>
-                <th v-if="hasExtras">{{ t('BGP / 扩展探测节点', 'BGP & Extra Nodes') }}</th>
+                <th v-for="[key, title] in activeColumns" :key="key">{{ title }}</th>
                 <th>{{ t('综合评级', 'Rating') }}</th>
               </tr>
             </thead>
@@ -127,33 +126,18 @@ const targetSummary = computed(() => {
                     <ArrowUpRight class="bh-arrow" />
                   </RouterLink>
                 </th>
-                <td v-for="(item, idx) in row.domestic" :key="activeCarriers[idx]">
-                  <div v-if="item" class="bh-cell">
+                <td v-for="[key] in activeColumns" :key="key">
+                  <div v-if="row.byKey[key]" class="bh-cell">
                     <div class="bh-cell-top">
-                      <span v-if="item.tag" class="chip tone-route">{{ item.tag }}</span>
-                      <span class="chip" :class="'tone-' + latencyTone(item.ping, item.loss)">
-                        {{ sampled(item.ping) ? formatPing(item.ping) : '—' }}
+                      <span v-if="row.byKey[key].tag" class="chip tone-route">{{ row.byKey[key].tag }}</span>
+                      <span class="chip" :class="'tone-' + latencyTone(row.byKey[key].ping, row.byKey[key].loss)">
+                        {{ sampled(row.byKey[key].ping) ? formatPing(row.byKey[key].ping) : '—' }}
                       </span>
-                      <small v-if="sampled(item.loss)" class="bh-loss" :class="{ high: numeric(item.loss) && Number(item.loss) >= 2 }">
-                        {{ t('丢包', 'Loss') }} {{ formatLoss(item.loss) }}
+                      <small v-if="sampled(row.byKey[key].loss)" class="bh-loss" :class="{ high: numeric(row.byKey[key].loss) && Number(row.byKey[key].loss) >= 2 }">
+                        {{ formatLoss(row.byKey[key].loss) }}
                       </small>
                     </div>
-                    <Spark v-if="item.series.length > 1" class="bh-spark" :points="item.series" :color="sparkColors[item.key]" />
-                  </div>
-                  <span v-else class="bh-dash">—</span>
-                </td>
-                <td v-if="hasExtras">
-                  <div v-if="row.extras.length" class="bh-extras">
-                    <div v-for="extra in row.extras" :key="extra.key" class="bh-extra-item"
-                      :title="extra.label + ' · ' + (sampled(extra.ping) ? formatPing(extra.ping) : '—') + ' / ' + (sampled(extra.loss) ? formatLoss(extra.loss) : '—')">
-                      <small>{{ extra.label }}</small>
-                      <span class="chip" :class="'tone-' + latencyTone(extra.ping, extra.loss)">
-                        {{ sampled(extra.ping) ? formatPing(extra.ping) : formatLoss(extra.loss) }}
-                      </span>
-                      <small v-if="sampled(extra.loss) && numeric(extra.loss) && Number(extra.loss) > 0" class="bh-loss high">
-                        {{ formatLoss(extra.loss) }}
-                      </small>
-                    </div>
+                    <Spark v-if="row.byKey[key].series.length > 1" class="bh-spark" :points="row.byKey[key].series" :color="sparkColor(key)" />
                   </div>
                   <span v-else class="bh-dash">—</span>
                 </td>

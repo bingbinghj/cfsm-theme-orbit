@@ -30,6 +30,8 @@ export const homeWidgetKeys = [
   ['overviewStats', '节点统计卡片', 'Status cards'],
   ['overviewFlows', '实时网速卡片', 'Live speed cards'],
   ['toolbar', '地区与搜索栏', 'Region & search'],
+  ['cardMeta', '卡片付费/到期/IP 栈', 'Card price / expiry / IP'],
+  ['cardTraffic', '卡片月流量进度条', 'Card monthly traffic bar'],
   ['cardProbes', '卡片延迟曲线', 'Card probe lines'],
   ['backhaul', '三网回程板块', 'Backhaul section']
 ]
@@ -89,7 +91,9 @@ function createDefaults() {
     visibleProbes: [],
     probeOrder: [...allProbeKeys],
     homeOrder: keyList(homeSectionKeys),
+    homeWidgetOrder: keyList(homeWidgetKeys),
     overviewOrder: keyList(overviewBlockKeys),
+    serverOrder: [],
     detailInfoOrder: keyList(detailInfoKeys),
     detailChartOrder: keyList(detailChartKeys),
     expandedCharts: [],
@@ -127,9 +131,18 @@ export function toggleChartExpanded(key) {
   if (idx >= 0) preferences.expandedCharts.splice(idx, 1)
   else preferences.expandedCharts.push(key)
 }
+export function syncOverviewFromWidgetOrder() {
+  const sIdx = preferences.homeWidgetOrder.indexOf('overviewStats')
+  const fIdx = preferences.homeWidgetOrder.indexOf('overviewFlows')
+  if (sIdx >= 0 && fIdx >= 0) {
+    preferences.overviewOrder = sIdx < fIdx ? ['stats', 'flows'] : ['flows', 'stats']
+  }
+}
 export function resetLayoutOrder() {
   preferences.homeOrder = keyList(homeSectionKeys)
+  preferences.homeWidgetOrder = keyList(homeWidgetKeys)
   preferences.overviewOrder = keyList(overviewBlockKeys)
+  preferences.serverOrder = []
   preferences.mapSide = 'right'
   preferences.probeOrder = [...allProbeKeys]
   preferences.detailInfoOrder = keyList(detailInfoKeys)
@@ -173,7 +186,11 @@ function applyOptions(options, local = false) {
   applyFlags(preferences.detailCharts, options.detailCharts)
   preferences.probeOrder = normalizeOrder(options.probeOrder, allProbeKeys)
   preferences.homeOrder = normalizeOrder(options.homeOrder, keyList(homeSectionKeys))
+  preferences.homeWidgetOrder = normalizeOrder(options.homeWidgetOrder, keyList(homeWidgetKeys))
   preferences.overviewOrder = normalizeOrder(options.overviewOrder, keyList(overviewBlockKeys))
+  preferences.serverOrder = Array.isArray(options.serverOrder)
+    ? [...new Set(options.serverOrder.filter(v => typeof v === 'string' && v))]
+    : []
   preferences.detailInfoOrder = normalizeOrder(options.detailInfoOrder, keyList(detailInfoKeys))
   preferences.detailChartOrder = normalizeOrder(options.detailChartOrder, keyList(detailChartKeys))
   if (Array.isArray(options.expandedCharts)) {

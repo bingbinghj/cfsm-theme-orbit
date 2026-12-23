@@ -2,13 +2,15 @@ import { computed, ref, watch } from 'vue'
 import { isDark, preferences, t } from '../utils/config'
 import { pageActive } from './usePageActivity'
 
+const bingCacheKey = 'orbit.bing.cache'
+
 function bingDay(time) {
   const date = new Date(time + 8 * 3600000)
   return [date.getUTCFullYear(), date.getUTCMonth() + 1, date.getUTCDate()].join('-')
 }
 
-function bingURL(day) {
-  return 'https://raw.githubusercontent.com/bing-wallpapers/wallpaper-china/main/static/' + day + '-4k.jpg'
+function bingURL(day, variant = '4k') {
+  return `https://raw.githubusercontent.com/bing-wallpapers/wallpaper-china/main/static/${day}-${variant}.jpg`
 }
 
 function customURL(value) {
@@ -17,6 +19,50 @@ function customURL(value) {
     if (url.protocol === 'https:' || url.origin === location.origin) return url.href
   } catch { /* An incomplete address is normal while editing. */ }
   return ''
+}
+
+function readBingCache(day) {
+  try {
+    const cached = JSON.parse(sessionStorage.getItem(bingCacheKey) || 'null')
+    if (cached?.day === day && typeof cached.url === 'string') return cached
+  } catch { /* ignore */ }
+  return null
+}
+
+function writeBingCache(day, url, cors, isToday) {
+  try {
+    sessionStorage.setItem(bingCacheKey, JSON.stringify({ day, url, cors, isToday }))
+  } catch { /* ignore */ }
+}
+
+async function discoverLatestArchiveDay() {
+  try {
+    const res = await fetch('https://api.github.com/repos/bing-wallpapers/wallpaper-china/commits?per_page=1', {
+      headers: { Accept: 'application/vnd.github+json' },
+      signal: AbortSignal.timeout(4500)
+    })
+    if (!res.ok) return ''
+    const list = await res.json()
+    const msg = list?.[0]?.commit?.message || ''
+    const match = /(\d{4})-0?(\d{1,2})-0?(\d{1,2})/.exec(msg)
+    return match ? `${match[1]}-${Number(match[2])}-${Number(match[3])}` : ''
+  } catch {
+    return ''
+  }
+}
+
+async function discoverCnBingUrl() {
+  try {
+    const res = await fetch('https://raw.githubusercontent.com/niumoo/bing-wallpaper/main/bing-wallpaper.md', {
+      signal: AbortSignal.timeout(6000)
+    })
+    if (!res.ok) return ''
+    const text = await res.text()
+    const match = /\((https:\/\/cn\.bing\.com\/th\?[^)\s]+)\)/.exec(text)
+    return match ? match[1] : ''
+  } catch {
+    return ''
+  }
 }
 
 // Sample once per image. A few bright lights should not drive the whole exposure.
@@ -111,45 +157,138 @@ export function useWallpaper() {
     loading.value = true
     let pending
     let cancelled = false
-    const timer = setTimeout(async () => {
-      const sources = [{ url: source, cors: mode === 'bing' || mode === 'custom' }]
-      if (mode === 'bing') sources.push({ url: bingURL(bingDay(Date.now() - 86400000)), cors: true })
-      if (mode === 'custom' && new URL(source).origin !== location.origin) sources.push({ url: source, cors: false })
-      for (const { url, cors } of sources) {
-        if (cancelled) return
-        if (mode === 'bing' && url === wallpaperLayer.value.firstElementChild?.src) {
-          waitingForToday.value = url !== source
-          loading.value = false
-          return
-        }
-        pending = new Image()
-        pending.alt = ''
-        pending.className = 'wallpaper'
-        pending.referrerPolicy = 'no-referrer'
-        if (cors) pending.crossOrigin = 'anonymous'
-        pending.src = url
-        const timeout = setTimeout(() => pending.removeAttribute('src'), 15000)
-        try {
-          await pending.decode()
-          if (cancelled) return
-          tone.value = wallpaperExposure(pending)
-          wallpaperLayer.value.replaceChildren(pending)
-          pending = null
-          waitingForToday.value = mode === 'bing' && url !== source
-          loading.value = false
-          return
-        } catch { /* Try the next compatible source. */ }
-        finally { clearTimeout(timeout) }
+    const cspBlocked = new Set()
+    const onCspViolation = e => {
+      if (!e.violatedDirective?.startsWith('img-src')) return
+      try {
+        cspBlocked.add(new URL(e.blockedURI).origin)
+      } catch {
+        if (e.blockedURI) cspBlocked.add(e.blockedURI)
       }
+    }
+    document.addEventListener('securitypolicyviolation', onCspViolation)
+
+    async function tryImage(url, cors, timeoutMs) {
+      pending = new Image()
+      pending.alt = ''
+      pending.className = 'wallpaper'
+      pending.referrerPolicy = 'no-referrer'
+      if (cors) pending.crossOrigin = 'anonymous'
+      pending.src = url
+      const timeout = setTimeout(() => pending?.removeAttribute('src'), timeoutMs)
+      try {
+        await pending.decode()
+        if (cancelled) return null
+        const img = pending
+        pending = null
+        return img
+      } catch {
+        return null
+      } finally {
+        clearTimeout(timeout)
+      }
+    }
+
+    const timer = setTimeout(async () => {
+      const candidates = []
+      const seen = new Set()
+      const pushCandidate = (url, cors, timeoutMs = 18000, isToday = true) => {
+        const key = `${cors ? 1 : 0}:${url}`
+        if (!url || seen.has(key)) return
+        seen.add(key)
+        candidates.push({ url, cors, timeoutMs, isToday })
+      }
+
+      if (mode === 'bing') {
+        const cached = readBingCache(date)
+        if (cached) pushCandidate(cached.url, cached.cors, 15000, cached.isToday)
+        const yesterday = bingDay(Date.now() - 86400000)
+        const twoDaysAgo = bingDay(Date.now() - 2 * 86400000)
+        pushCandidate(bingURL(date, '4k'), true, 22000, true)
+        pushCandidate(bingURL(yesterday, '4k'), true, 22000, false)
+        pushCandidate(bingURL(yesterday, '4k'), false, 18000, false)
+        pushCandidate(bingURL(twoDaysAgo, '4k'), true, 18000, false)
+        pushCandidate(bingURL(yesterday, 'preview'), true, 12000, false)
+      } else if (mode === 'custom') {
+        const sameOrigin = new URL(source).origin === location.origin
+        pushCandidate(source, !sameOrigin, 18000, true)
+        if (!sameOrigin) pushCandidate(source, false, 18000, true)
+      } else {
+        pushCandidate(source, false, 15000, true)
+      }
+
+      const accept = (img, url, cors, isToday) => {
+        tone.value = wallpaperExposure(img)
+        wallpaperLayer.value?.replaceChildren(img)
+        if (mode === 'bing') {
+          writeBingCache(date, url, cors, isToday)
+          waitingForToday.value = !isToday
+        }
+        loading.value = false
+      }
+
+      const runList = async list => {
+        for (const item of list) {
+          if (cancelled) return true
+          if (mode === 'bing' && item.url === wallpaperLayer.value?.firstElementChild?.src) {
+            waitingForToday.value = !item.isToday
+            loading.value = false
+            return true
+          }
+          const img = await tryImage(item.url, item.cors, item.timeoutMs)
+          if (cancelled) return true
+          if (img) {
+            accept(img, item.url, item.cors, item.isToday)
+            return true
+          }
+        }
+        return false
+      }
+
+      if (await runList(candidates)) return
+
+      // Dynamic discovery fallback for Bing (handles archive lag > 2 days or cn.bing.com direct CDN)
+      if (mode === 'bing' && !cancelled) {
+        const extra = []
+        const latestDay = await discoverLatestArchiveDay()
+        if (latestDay) {
+          extra.push({ url: bingURL(latestDay, '4k'), cors: true, timeoutMs: 22000, isToday: latestDay === date })
+          extra.push({ url: bingURL(latestDay, 'preview'), cors: false, timeoutMs: 12000, isToday: latestDay === date })
+        }
+        const cnUrl = await discoverCnBingUrl()
+        if (cnUrl) {
+          extra.push({ url: cnUrl, cors: false, timeoutMs: 18000, isToday: true })
+        }
+        if (extra.length && await runList(extra)) return
+      }
+
       if (cancelled) return
       waitingForToday.value = mode === 'bing'
       loading.value = false
-      error.value = t('图片加载失败，请检查地址或后台 CSP 静态域名。','Check the image URL or the site’s allowed static domains.')
+      if (cspBlocked.size) {
+        const domains = [...cspBlocked].join(', ')
+        error.value = t(
+          `CSP 已拦截 ${domains}，请到后台「设置 → 外观 → CSP 静态域名」放行该域名，或改用本地图片。`,
+          `Blocked by CSP (${domains}). Allow it in Admin → Appearance → CSP Static Domains, or use a local image.`
+        )
+      } else if (mode === 'bing') {
+        error.value = t(
+          'Bing 壁纸加载失败：请检查当前网络能否访问 raw.githubusercontent.com，或在后台「外观 → CSP 静态域名」添加 https://raw.githubusercontent.com,https://cn.bing.com（也可使用本地图片）。',
+          'Bing wallpaper unavailable. Check network access to raw.githubusercontent.com or allow https://raw.githubusercontent.com,https://cn.bing.com in CSP Static Domains.'
+        )
+      } else {
+        error.value = t(
+          '图片加载失败，请检查网址是否可访问，或在后台「外观 → CSP 静态域名」放行图片域名。',
+          'Image failed to load. Check the URL or allow its origin in CSP Static Domains.'
+        )
+      }
     }, mode === 'custom' ? 400 : 0)
+
     cleanup(() => {
       cancelled = true
       clearTimeout(timer)
       pending?.removeAttribute('src')
+      document.removeEventListener('securitypolicyviolation', onCspViolation)
     })
   }, { immediate: true })
 

@@ -1,8 +1,7 @@
-import { isProbeVisible, orderedProbes, preferences, sites, t } from './config'
+import { orderedProbes, sites, t } from './config'
 import { lineName, numeric, probeValue, sampled } from './metrics'
 
 export const carriers = ['ct', 'cu', 'cm']
-export const extraProbes = ['bd', 'node_1', 'node_2', 'node_3', 'node_4']
 export const defaultProbeTargets = [
   ['ct', 'gd-ct-dualstack.ip.zstaticcdn.com'],
   ['cu', 'gd-cu-dualstack.ip.zstaticcdn.com'],
@@ -16,12 +15,12 @@ const carrierPatterns = {
   cm: /\b(CMIN2|CMI|AS58807|AS58453|AS9808)\b/i
 }
 
-export function routeTag(server, carrier) {
+export function routeTag(server, key) {
   const sources = [server.tags, server.note].filter(Boolean).join(' ')
   if (!sources) return ''
-  const explicit = new RegExp(`(?:\\[|\\b)${carrier}\\s*[:=]\\s*([^\\],;|/]+)`, 'i').exec(sources)
+  const explicit = new RegExp(`(?:\\[|\\b)${key}\\s*[:=]\\s*([^\\],;|/]+)`, 'i').exec(sources)
   if (explicit) return explicit[1].trim()
-  const match = carrierPatterns[carrier]?.exec(sources)
+  const match = carrierPatterns[key]?.exec(sources)
   return match ? match[1].replace(/\s+/g, ' ').toUpperCase() : ''
 }
 
@@ -52,7 +51,7 @@ export function probeReading(server, key) {
     loss: latestLoss,
     series,
     jitter,
-    tag: carriers.includes(key) ? routeTag(server, key) : ''
+    tag: routeTag(server, key)
   }
 }
 
@@ -87,17 +86,20 @@ export function backhaulRating(server, readings) {
 
 export function backhaulRow(server) {
   const ordered = orderedProbes()
-  const visibleCarriers = ordered.filter(key => carriers.includes(key))
-  const visibleExtras = ordered.filter(key => extraProbes.includes(key))
-  const domestic = visibleCarriers.map(key => probeReading(server, key))
-  const extras = visibleExtras.map(key => probeReading(server, key)).filter(Boolean)
-  const all = ordered.map(key => probeReading(server, key)).filter(Boolean)
-  const primary = domestic.some(Boolean) ? domestic : extras
+  const byKey = {}
+  const all = []
+  for (const key of ordered) {
+    const reading = probeReading(server, key)
+    if (reading) {
+      byKey[key] = reading
+      all.push(reading)
+    }
+  }
+  const domestic = carriers.map(key => byKey[key]).filter(Boolean)
+  const primary = domestic.length ? domestic : all
   return {
     server,
-    visibleCarriers,
-    domestic,
-    extras,
+    byKey,
     all,
     hasData: all.length > 0,
     rating: backhaulRating(server, primary)

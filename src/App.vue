@@ -3,12 +3,13 @@ import { ref, computed, provide, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import {
   Sun, Moon, SlidersVertical, Settings, X, Check, RefreshCw,
-  Monitor, Undo2, Save, ImagePlus, LayoutGrid, List, ExternalLink,
+  Monitor, Undo2, Save, ImagePlus, LayoutGrid, List,
   GripVertical, ArrowUpDown, Maximize2, Minimize2, ArrowLeftRight
 } from 'lucide-vue-next'
 import {
   primary, config, sites, theme, isDark, preferences, layoutEditing,
-  loadAppearance, saveLocalAppearance, resetLayoutOrder, mapModes, t, adminURL,
+  loadAppearance, saveLocalAppearance, resetLayoutOrder, syncOverviewFromWidgetOrder,
+  mapModes, t, adminURL,
   homeSectionKeys, homeWidgetKeys, detailInfoKeys, detailChartKeys,
   isProbeVisible, toggleProbe, setAllProbes, toggleChartExpanded
 } from './utils/config'
@@ -74,9 +75,15 @@ const drawerTabs = [
 ]
 
 const homeOrderDrag = useDragOrder(() => preferences.homeOrder)
+const widgetOrderDrag = useDragOrder(() => preferences.homeWidgetOrder)
 const probeOrderDrag = useDragOrder(() => preferences.probeOrder)
 const infoOrderDrag = useDragOrder(() => preferences.detailInfoOrder)
 const chartOrderDrag = useDragOrder(() => preferences.detailChartOrder)
+
+function onWidgetDrop(key, event) {
+  widgetOrderDrag.onDrop(key, event)
+  syncOverviewFromWidgetOrder()
+}
 
 const labelFrom = (list, key) => {
   const item = list.find(([id]) => id === key)
@@ -168,7 +175,7 @@ async function save() {
   </main>
 
   <div v-if="layoutEditing" class="layout-dock glass" role="region" :aria-label="t('拖动排序工具栏','Layout reorder dock')">
-    <span class="dock-label"><ArrowUpDown />{{ t('拖动排序模式：拖拽卡片调整显示顺序','Reorder mode: drag components to rearrange') }}</span>
+    <span class="dock-label"><ArrowUpDown />{{ t('拖动排序模式：拖拽板块或单个 VPS 卡片调整顺序','Reorder mode: drag sections or VPS cards') }}</span>
     <div class="inline dock-actions">
       <button type="button" class="pill-btn" @click="saveBrowser(false)"><Monitor />{{ t('保存到此浏览器','Save locally') }}</button>
       <button type="button" class="bar-pill" @click="resetLayoutOrder"><Undo2 />{{ t('恢复默认顺序','Reset order') }}</button>
@@ -271,12 +278,12 @@ async function save() {
 
         <template v-else-if="drawerTab === 'widgets'">
           <button type="button" class="launch-reorder" @click="enterLayoutEditing">
-            <ArrowUpDown /><span>{{ t('在页面上直接拖动排序','Drag & reorder directly on page') }}</span>
+            <ArrowUpDown /><span>{{ t('在页面上直接拖动排序（含单个 VPS）','Drag & reorder on page (incl. VPS)') }}</span>
           </button>
 
           <section class="settings-section">
             <div class="row">
-              <h3 class="section-title">{{ t('首页板块顺序（可拖动）','Home Sections (Drag to reorder)') }}</h3>
+              <h3 class="section-title">{{ t('首页板块顺序（可拖动）','Home Sections (Drag)') }}</h3>
               <button class="link-btn" type="button" @click="resetLayoutOrder">{{ t('恢复顺序','Reset') }}</button>
             </div>
             <div class="drag-list" role="list" :aria-label="t('首页板块顺序','Home section order')">
@@ -306,14 +313,23 @@ async function save() {
 
           <section class="settings-section">
             <div class="row">
-              <h3 class="section-title">{{ t('首页子控件开关','Home Widget Toggles') }}</h3>
+              <h3 class="section-title">{{ t('首页子控件开关（可拖动）','Home Sub-Widgets (Drag)') }}</h3>
               <button class="link-btn" type="button" @click="setFlagGroup(preferences.widgets, 'all'); preferences.backhaul = true">{{ t('全部开启','Enable all') }}</button>
             </div>
-            <div class="settings-panel">
-              <label v-for="[key, zh, en] in homeWidgetKeys" :key="key" class="toggle-row">
-                <span>{{ t(zh, en) }}</span>
+            <div class="drag-list compact-list" role="group" :aria-label="t('首页子控件开关','Home sub-widgets')">
+              <div v-for="key in preferences.homeWidgetOrder" :key="key" class="drag-row"
+                :class="{ dragging: widgetOrderDrag.dragging.value === key, 'is-drag-over': widgetOrderDrag.over.value === key, disabled: !preferences.widgets[key] }"
+                draggable="true"
+                @dragstart="widgetOrderDrag.onDragStart(key, $event)"
+                @dragover="widgetOrderDrag.onDragOver(key, $event)"
+                @drop="onWidgetDrop(key, $event)"
+                @dragend="widgetOrderDrag.onDragEnd">
+                <span class="inline drag-row-main">
+                  <GripVertical class="row-grip" />
+                  <span>{{ labelFrom(homeWidgetKeys, key) }}</span>
+                </span>
                 <button type="button" role="switch" class="switch" :aria-checked="preferences.widgets[key]" @click="toggleWidget(key)" />
-              </label>
+              </div>
             </div>
           </section>
 
@@ -336,10 +352,6 @@ async function save() {
                 </span>
                 <button type="button" role="switch" class="switch" :aria-checked="isProbeVisible(key)" @click="toggleProbe(key)" />
               </div>
-            </div>
-            <div class="settings-panel settings-note">
-              <small>{{ t('探测目标地址在「管理后台 → 设置 → 延迟探测节点」中配置（支持三网、BGP 与自定义节点 1–4）。拖动或勾选将同步影响首页卡片、三网回程与详情曲线。','Configure probe host targets in Admin → Settings → Ping Nodes. Dragging or toggling applies across cards, backhaul table, and charts.') }}</small>
-              <a class="pill-btn" :href="adminURL()"><ExternalLink />{{ t('打开后台配置探测地址','Configure targets in Admin') }}</a>
             </div>
           </section>
         </template>

@@ -44,7 +44,7 @@ export default defineConfig(({ mode }) => {
         notices.push('Earth texture: https://github.com/vasturiano/three-globe/blob/master/example/img/earth-night.jpg')
         notices.push('Atlas, land points and relief adapted from https://github.com/arimrs/monitor-theme-hello-world (Natural Earth 1:50m and NASA Blue Marble)\n' + readFileSync('src/map-license.txt', 'utf8'))
         notices.push('Reference locations: https://github.com/google/dspl/blob/master/samples/google/canonical/countries.csv')
-        notices.push('Default favicon: https://github.com/huilang-me/CF-Server-Monitor/blob/main/public/favicon.png')
+        notices.push('Default favicon: https://github.com/huilang-me/CF-Server-Monitor/blob/main/public/favicon.ico')
         this.emitFile({ type: 'asset', fileName: 'assets/notices.txt', source: notices.join('\n\n') })
       },
       transformIndexHtml(html) {

@@ -4,18 +4,18 @@ import { extname } from 'node:path'
 import { WebSocketServer } from 'ws'
 
 const locations = [
-  ['HK','香港 · 九龙','亚洲','Ubuntu 24.04',4,'CT:CN2 GIA,CU:9929,CM:CMIN2'],
-  ['JP','日本 · 东京','亚洲','Debian 12',8,'CT:CN2 GT,CU:9929,CM:CMI'],
-  ['SG','新加坡 · 裕廊','亚洲','Ubuntu 22.04',2,'CT:163,CU:4837,CM:CMI'],
-  ['US','美国 · 洛杉矶','美洲','Debian 12',8,'CT:CN2 GIA,CU:4837'],
-  ['DE','德国 · 法兰克福','欧洲','Rocky Linux 9',4,'CU:9929,CM:CMIN2'],
-  ['GB','英国 · 伦敦','欧洲','Ubuntu 24.04',2,'CT:163,CU:4837'],
-  ['AU','澳大利亚 · 悉尼','大洋洲','Debian 12',4,''],
-  ['KR','韩国 · 首尔','亚洲','Ubuntu 24.04',4,'CT:CN2,CM:CMI'],
-  ['FR','法国 · 巴黎','欧洲','Debian 12',2,''],
-  ['CA','加拿大 · 多伦多','美洲','Ubuntu 22.04',8,''],
-  ['IN','印度 · 孟买','亚洲','Debian 12',4,''],
-  ['HK','香港 · 荃湾','亚洲','Debian 12',2,'CT:CN2 GIA,CM:CMI']
+  ['HK','香港 · 九龙','亚洲','Ubuntu 24.04',4,'CT:CN2 GIA,CU:9929,CM:CMIN2','¥','35','month','1','1',2048],
+  ['JP','日本 · 东京','亚洲','Debian 12',8,'CT:CN2 GT,CU:9929,CM:CMI','$','6.9','month','1','1',1024],
+  ['SG','新加坡 · 裕廊','亚洲','Ubuntu 22.04',2,'CT:163,CU:4837,CM:CMI','$','49.9','year','1','0',1024],
+  ['US','美国 · 洛杉矶','美洲','Debian 12',8,'CT:CN2 GIA,CU:4837','$','29.9','quarter','1','1',2048],
+  ['DE','德国 · 法兰克福','欧洲','Rocky Linux 9',4,'CU:9929,CM:CMIN2','€','4.5','month','0','1',0],
+  ['GB','英国 · 伦敦','欧洲','Ubuntu 24.04',2,'CT:163,CU:4837','£','3.8','month','1','0',1024],
+  ['AU','澳大利亚 · 悉尼','大洋洲','Debian 12',4,'','$','8.5','month','1','1',1024],
+  ['KR','韩国 · 首尔','亚洲','Ubuntu 24.04',4,'CT:CN2,CM:CMI','¥','42','month','1','1',2048],
+  ['FR','法国 · 巴黎','欧洲','Debian 12',2,'','€','0','month','1','0',1024],
+  ['CA','加拿大 · 多伦多','美洲','Ubuntu 22.04',8,'','$','55','year','1','1',2048],
+  ['IN','印度 · 孟买','亚洲','Debian 12',4,'','$','5','month','1','0',1024],
+  ['HK','香港 · 荃湾','亚洲','Debian 12',2,'CT:CN2 GIA,CM:CMI','HK$','68','month','1','1',0]
 ]
 const sequence = length => Array.from({ length }, (_, i) => i)
 function metrics(i, timestamp) {
@@ -58,9 +58,9 @@ function metrics(i, timestamp) {
   }
 }
 function node(i) {
-  const [region,name,server_group,os,cpu_cores,tags] = locations[i]
+  const [region,name,server_group,os,cpu_cores,tags,currency,price,billing_cycle,ip_v4,ip_v6,traffic_limit] = locations[i]
   const now = Date.now() - (i === 8 ? 540000 : 0)
-  const expire = new Date(Date.now() + (25 + i * 31) * 86400000).toISOString().slice(0, 10)
+  const expire = new Date(Date.now() + (i === 2 ? 9 : 25 + i * 31) * 86400000).toISOString().slice(0, 10)
   const points = sequence(20).map(j => ({
     ts: now - (19-j) * 360000,
     ct: 28 + 10*i + Math.round(Math.sin(j*1.8+i)*4+Math.sin(j*7)*6),
@@ -73,10 +73,10 @@ function node(i) {
   return {
     id: 'orbit-' + i, name, server_group, region, os, cpu_cores, tags, arch:'x86_64', cpu_info:'AMD EPYC 7B13',
     kernel_version:'6.8.0', boot_time: now - (9 + i*17) * 86400000 - (6 + i) * 3600000,
-    expire_date: expire, traffic_limit: (i % 3 === 0 ? 2048 : 1024), reset_day: 1 + (i % 28),
+    currency, price, billing_cycle, expire_date: expire, traffic_limit: traffic_limit || '', reset_day: 1 + (i % 28),
     net_tx: (i+1) * 175000000000, net_rx: (i+1) * 246000000000,
     net_tx_monthly: (i+1) * 48000000000, net_rx_monthly: (i+1) * 62000000000,
-    ip_v4:'1',ip_v6:'1',
+    ip_v4, ip_v6,
     ping: points, loss: points.map(({ts}) => ({ts,ct:0,cu:0,cm:0,bd:0,node_1:0,node_2:0})), ...metrics(i,now)
   }
 }
@@ -102,7 +102,7 @@ const http = createServer(async (req,res) => {
     return json({
       servers,
       stats:{ total:12, online:11, offline:1, globalNetRx:sum('net_rx'),globalNetTx:sum('net_tx'),globalSpeedIn:sum('net_in_speed')-servers[8].net_in_speed,globalSpeedOut:sum('net_out_speed')-servers[8].net_out_speed },
-      sysConfig:{ show_three_net_details:true, show_tf:true, show_expire:true }
+      sysConfig:{ show_three_net_details:true, show_tf:true, show_expire:true, show_price:true }
     })
   }
   if (pathname === '/api/server' && locations[i]) return json(node(i))
