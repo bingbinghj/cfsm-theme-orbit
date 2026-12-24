@@ -2,10 +2,10 @@
 import { computed, inject, ref, shallowRef, onUnmounted } from 'vue'
 import { useRoute } from 'vue-router'
 import {
-  ArrowLeft, Route, SlidersVertical, GripVertical, ArrowUpDown,
+  ArrowLeft, SlidersVertical, GripVertical, ArrowUpDown,
   Clock3, CalendarClock, Monitor, Terminal, Cpu, HardDrive, Activity,
   Globe, Zap, BarChart3, Database, Power, History, MapPin, Tag, Layers,
-  ChevronUp, ChevronDown, EyeOff
+  EyeOff
 } from 'lucide-vue-next'
 import {
   layoutEditing, orderedProbes, preferences, sites, t, toggleChartExpanded
@@ -16,7 +16,6 @@ import {
   merge, numeric, parseLoad, percent, ratio, regionName, remainingInfo,
   sampled, samples, trafficLimitInfo, uptime
 } from '../utils/metrics'
-import { backhaulRow, formatLoss, formatPing, latencyTone } from '../utils/backhaul'
 import { useFeed } from '../composables/useFeed'
 import { updateCached } from '../composables/useDashboard'
 import { useDragOrder } from '../composables/useDragOrder'
@@ -176,8 +175,6 @@ const facts = computed(() => {
   return preferences.detailInfoOrder.filter(key => show[key] && map[key]).map(key => map[key])
 })
 
-const backhaul = computed(() => server.value ? backhaulRow(server.value) : null)
-
 const detailBlocks = computed(() => {
   const s = server.value
   if (!s) return []
@@ -228,7 +225,6 @@ const detailBlocks = computed(() => {
   }
 
   const catalog = {
-    backhaul: backhaul.value?.hasData ? { type: 'backhaul', key: 'backhaul' } : null,
     cpu: buildPlot('cpu', t('CPU 使用率','CPU Usage'), '%', [['CPU','cpu']], {
       badge: percent(s.cpu)
     }),
@@ -343,7 +339,7 @@ const isExpanded = key => preferences.expandedCharts.includes(key)
     </section>
 
     <div class="row plot-head">
-      <h2>{{ t('性能监控','Performance & Routes') }}</h2>
+      <h2>{{ t('性能监控','Performance') }}</h2>
       <div class="segments glass">
         <button v-for="h in ranges.filter(value => value <= 24 || site.config.authorization)" :key="h"
           :aria-pressed="hours === h" @click="hours !== h && history(h)">{{ rangeName(h) }}</button>
@@ -354,7 +350,7 @@ const isExpanded = key => preferences.expandedCharts.includes(key)
     <div class="plots" :aria-busy="fetching">
       <div v-for="block in detailBlocks" :key="block.key" class="plot-slot"
         :class="{
-          'span-full': block.type === 'backhaul' || isExpanded(block.key),
+          'span-full': isExpanded(block.key),
           'is-editing': layoutEditing,
           'is-dragging': chartDrag.dragging.value === block.key,
           'is-drag-over': chartDrag.over.value === block.key
@@ -364,39 +360,7 @@ const isExpanded = key => preferences.expandedCharts.includes(key)
         @dragover="layoutEditing && chartDrag.onDragOver(block.key, $event)"
         @drop="layoutEditing && chartDrag.onDrop(block.key, $event)"
         @dragend="chartDrag.onDragEnd">
-
-        <section v-if="block.type === 'backhaul'" class="detail-backhaul glass" :class="{ editing: layoutEditing }">
-          <div class="row detail-bh-head">
-            <span class="inline">
-              <span v-if="layoutEditing" class="drag-handle" :title="t('拖动排序','Drag to reorder')"><GripVertical /></span>
-              <Route /><h3>{{ t('三网回程', 'Backhaul Routes') }}</h3>
-            </span>
-            <div class="inline">
-              <span class="chip rating-chip" :class="'tone-' + backhaul.rating.tone">{{ backhaul.rating.label }}</span>
-              <div v-if="layoutEditing" class="plot-tools">
-                <button type="button" :title="t('前移','Move earlier')" @click="chartDrag.step('backhaul', -1)"><ChevronUp /></button>
-                <button type="button" :title="t('后移','Move later')" @click="chartDrag.step('backhaul', 1)"><ChevronDown /></button>
-                <button type="button" :title="t('隐藏此项','Hide')" @click="preferences.detailCharts.backhaul = false"><EyeOff /></button>
-              </div>
-            </div>
-          </div>
-          <div class="detail-bh-grid">
-            <div v-for="item in backhaul.all" :key="item.key" class="detail-bh-item">
-              <div class="row">
-                <span class="detail-bh-label">{{ item.label }}</span>
-                <span v-if="item.tag" class="chip tone-route">{{ item.tag }}</span>
-              </div>
-              <div class="row detail-bh-vals">
-                <span class="chip" :class="'tone-' + latencyTone(item.ping, item.loss)">
-                  {{ sampled(item.ping) ? formatPing(item.ping) : '—' }}
-                </span>
-                <small v-if="sampled(item.loss)">{{ t('丢包', 'Loss') }} {{ formatLoss(item.loss) }}</small>
-              </div>
-            </div>
-          </div>
-        </section>
-
-        <HistoryPlot v-else
+        <HistoryPlot
           :title="block.title" :unit="block.unit" :lines="block.lines" :hours="hours" :rows="rows"
           :badge="block.badge" :subtitle="block.subtitle" :badges="block.badges"
           :expanded="isExpanded(block.key)" :editable="layoutEditing"

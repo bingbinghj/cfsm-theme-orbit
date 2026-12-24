@@ -19,8 +19,7 @@ export const allProbeKeys = ['ct', 'cu', 'cm', 'bd', 'node_1', 'node_2', 'node_3
 export const homeSectionKeys = [
   ['overview', '概览与地球', 'Overview & Globe'],
   ['toolbar', '地区与搜索栏', 'Region & Search'],
-  ['servers', '节点列表', 'Server Cards'],
-  ['backhaul', '三网回程', 'Backhaul Routes']
+  ['servers', '节点列表', 'Server Cards']
 ]
 export const overviewBlockKeys = [
   ['stats', '节点统计卡片', 'Status cards'],
@@ -32,8 +31,7 @@ export const homeWidgetKeys = [
   ['toolbar', '地区与搜索栏', 'Region & search'],
   ['cardMeta', '卡片付费/到期/IP 栈', 'Card price / expiry / IP'],
   ['cardTraffic', '卡片月流量进度条', 'Card monthly traffic bar'],
-  ['cardProbes', '卡片延迟曲线', 'Card probe lines'],
-  ['backhaul', '三网回程板块', 'Backhaul section']
+  ['cardProbes', '卡片延迟曲线', 'Card probe lines']
 ]
 export const detailInfoKeys = [
   ['uptime', '运行时间', 'Uptime'],
@@ -54,7 +52,6 @@ export const detailInfoKeys = [
   ['group_tags', '分组与标签', 'Group & Tags']
 ]
 export const detailChartKeys = [
-  ['backhaul', '三网回程', 'Backhaul'],
   ['cpu', 'CPU 使用率', 'CPU usage'],
   ['memory', '内存使用率', 'Memory usage'],
   ['network', '网络', 'Network'],
@@ -85,9 +82,10 @@ function normalizeOrder(incoming, allowed) {
 }
 function createDefaults() {
   return {
+    theme: '',
+    favicon: '',
     layout: 'grid', map: 'globe', mapSide: 'right', accent: 'mint', opacity: 60,
     wallpaper: 'site', image: '', shade: 70, blur: 22,
-    backhaul: true,
     visibleProbes: [],
     probeOrder: [...allProbeKeys],
     homeOrder: keyList(homeSectionKeys),
@@ -150,7 +148,12 @@ export function resetLayoutOrder() {
   preferences.expandedCharts = []
 }
 const language = ref('auto')
-export const theme = ref('auto')
+export const theme = computed({
+  get: () => preferences.theme || config.preferred_theme || 'auto',
+  set: value => {
+    if (['auto', 'dark', 'light'].includes(value)) preferences.theme = value
+  }
+})
 const systemDark = matchMedia('(prefers-color-scheme: dark)')
 const dark = ref(systemDark.matches)
 systemDark.addEventListener('change', e => dark.value = e.matches)
@@ -165,6 +168,8 @@ function applyFlags(target, incoming) {
 }
 function applyOptions(options, local = false) {
   if (!options) return
+  if (['auto', 'dark', 'light'].includes(options.theme)) preferences.theme = options.theme
+  if (typeof options.favicon === 'string') preferences.favicon = options.favicon.trim()
   if (['grid', 'list'].includes(options.layout)) preferences.layout = options.layout
   if (options.map === 'hidden' || mapModes.some(([id]) => id === options.map)) preferences.map = options.map
   if (['left', 'right'].includes(options.mapSide)) preferences.mapSide = options.mapSide
@@ -176,12 +181,7 @@ function applyOptions(options, local = false) {
     preferences.wallpaper = options.wallpaper
     preferences.image = typeof options.image === 'string' ? options.image : ''
   }
-  if (typeof options.backhaul === 'boolean') {
-    preferences.backhaul = options.backhaul
-    preferences.widgets.backhaul = options.backhaul
-  }
   applyFlags(preferences.widgets, options.widgets)
-  preferences.backhaul = preferences.widgets.backhaul
   applyFlags(preferences.detailInfo, options.detailInfo)
   applyFlags(preferences.detailCharts, options.detailCharts)
   preferences.probeOrder = normalizeOrder(options.probeOrder, allProbeKeys)
@@ -212,16 +212,26 @@ export function saveLocalAppearance(reset = false) {
     localStorage.removeItem(storageKey)
     applySiteOptions()
   } else {
-    localStorage.setItem(storageKey, JSON.stringify(preferences))
+    localStorage.setItem(storageKey, JSON.stringify({ ...preferences, theme: theme.value }))
   }
 }
 export function loadAppearance() {
-  theme.value = config.preferred_theme || 'auto'
   language.value = config.default_language || 'auto'
   applySiteOptions()
   try {
     applyOptions(JSON.parse(localStorage.getItem(storageKey)), true)
   } catch { /* Browser storage may be blocked or contain outdated data. */ }
+}
+const defaultFavicon = document.querySelector('link[rel="icon"]')?.getAttribute('href') || ''
+function safeFaviconUrl(value) {
+  const raw = String(value || '').trim()
+  if (!raw) return defaultFavicon
+  if (raw.startsWith('data:image/')) return raw
+  try {
+    const url = new URL(raw, location.origin)
+    if (url.protocol === 'https:' || url.origin === location.origin) return url.href
+  } catch { /* ignore invalid while typing */ }
+  return defaultFavicon
 }
 watchEffect(() => {
   const root = document.documentElement
@@ -231,4 +241,9 @@ watchEffect(() => {
   root.style.setProperty('--opacity', preferences.opacity / 100)
   root.style.setProperty('--shade', preferences.shade / 100)
   root.style.setProperty('--blur', preferences.blur + 'px')
+  const icon = document.querySelector('link[rel="icon"]')
+  if (icon) {
+    const nextHref = safeFaviconUrl(preferences.favicon)
+    if (nextHref && icon.getAttribute('href') !== nextHref) icon.setAttribute('href', nextHref)
+  }
 })

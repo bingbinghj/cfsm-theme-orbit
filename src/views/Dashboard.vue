@@ -12,7 +12,6 @@ import { bytes, ratio, regionName } from '../utils/metrics'
 import ServerCard from '../components/ServerCard.vue'
 import WorldMap from '../components/WorldMap.vue'
 import Spark from '../components/Spark.vue'
-import BackhaulSection from '../components/BackhaulSection.vue'
 
 const { sources, servers, stats } = useDashboard()
 const loading = computed(() => sources.some(source => source.loading.value) && !servers.value.length)
@@ -71,15 +70,11 @@ const sectionLabel = key => {
 const visibleSections = computed(() => preferences.homeOrder.filter(key => {
   if (key === 'overview') return showOverview.value
   if (key === 'toolbar') return preferences.widgets.toolbar
-  if (key === 'backhaul') return preferences.widgets.backhaul && filtered.value.length > 0
   return true
 }))
 function hideSection(key) {
   if (key === 'toolbar') preferences.widgets.toolbar = false
-  else if (key === 'backhaul') {
-    preferences.widgets.backhaul = false
-    preferences.backhaul = false
-  } else if (key === 'overview') {
+  else if (key === 'overview') {
     preferences.widgets.overviewStats = false
     preferences.widgets.overviewFlows = false
     preferences.map = 'hidden'
@@ -264,8 +259,6 @@ const filters = reactive({ search: '', region: '', status: '' })
           <button v-if="orderedServers.length" @click="clearFilters"><X />{{ t('清除筛选','Clear filters') }}</button>
         </div>
       </template>
-
-      <BackhaulSection v-else-if="section === 'backhaul'" :servers="filtered" />
     </div>
   </div>
 </template>

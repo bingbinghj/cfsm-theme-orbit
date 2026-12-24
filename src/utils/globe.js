@@ -5,6 +5,7 @@ import {
 } from 'three'
 import night from '../earth.webp'
 import relief from '../relief.webp'
+import darkAtlas from '../atlas-dark.webp'
 import dots from '../land-points.json'
 
 function createLattice() {
@@ -19,7 +20,7 @@ function createLattice() {
   geometry.setAttribute('position', new Float32BufferAttribute(vertices, 3))
   const material = new ShaderMaterial({
     transparent: true, depthTest: false, depthWrite: false,
-    uniforms: { diameter: { value: 1 }, light: { value: false } },
+    uniforms: { diameter: { value: 1 }, light: { value: false }, nightGlow: { value: false } },
     vertexShader: `
       uniform float diameter;
       varying float depth;
@@ -30,49 +31,84 @@ function createLattice() {
       }`,
     fragmentShader: `
       uniform bool light;
+      uniform bool nightGlow;
       varying float depth;
       void main() {
         float dist = length(gl_PointCoord - .5);
         float coverage = 1. - smoothstep(.14, .46, dist);
         float opacity = smoothstep(0., .65, depth) * coverage;
-        vec3 color = light ? vec3(.06,.12,.2) : vec3(.90,.95,1.);
-        gl_FragColor = vec4(color, opacity * .94);
+        vec3 color = nightGlow ? vec3(.45,.90,1.) : (light ? vec3(.06,.12,.2) : vec3(.90,.95,1.));
+        gl_FragColor = vec4(color, opacity * (nightGlow ? .72 : .94));
       }`
   })
   return new Points(geometry, material)
 }
 
-export function globe(canvas, onError) {
+export function globe(canvas) {
   const renderer = new WebGLRenderer({ canvas, antialias: true, alpha: true, powerPreference: 'default' })
   const scene = new Scene()
   const camera = new OrthographicCamera(-1, 1, 1, -1, 0.1, 20)
   camera.position.z = 5
   let disposed = false
   const textures = new Map()
+  const timers = new Set()
   const loader = new TextureLoader()
-  let requested = []
-  function getTexture(url) {
-    if (textures.has(url)) return textures.get(url)
-    const texture = loader.load(url, () => {
-      if (!disposed && requested.includes(url)) render()
+  let lastDrawArgs = null
+
+  function loadWithRetry(key, url, attempt = 0) {
+    if (disposed) return
+    const fetchUrl = attempt === 0 ? url : `${url}${url.includes('?') ? '&' : '?'}r=${attempt}`
+    const entry = textures.get(key)
+    if (!entry) return
+    loader.load(fetchUrl, loaded => {
+      if (disposed) {
+        loaded.dispose()
+        return
+      }
+      loaded.wrapS = RepeatWrapping
+      loaded.minFilter = LinearMipmapLinearFilter
+      loaded.anisotropy = Math.min(8, renderer.capabilities.getMaxAnisotropy())
+      entry.texture?.dispose()
+      entry.texture = loaded
+      entry.ready = true
+      entry.failed = false
+      if (lastDrawArgs) draw(...lastDrawArgs)
     }, undefined, () => {
-      textures.delete(url)
-      texture.dispose()
-      if (!disposed && requested.includes(url)) onError()
+      if (disposed) return
+      if (attempt < 3) {
+        const delay = [1200, 2800, 5500][attempt]
+        const timer = setTimeout(() => {
+          timers.delete(timer)
+          loadWithRetry(key, url, attempt + 1)
+        }, delay)
+        timers.add(timer)
+      } else if (key === night && url !== darkAtlas) {
+        // Fallback to bundled dark atlas for 3D night globe instead of collapsing to 2D flat map
+        loadWithRetry(key, darkAtlas, 0)
+      } else {
+        entry.failed = true
+        if (lastDrawArgs) draw(...lastDrawArgs)
+      }
     })
-    texture.wrapS = RepeatWrapping
-    texture.minFilter = LinearMipmapLinearFilter
-    texture.anisotropy = Math.min(8, renderer.capabilities.getMaxAnisotropy())
-    textures.set(url, texture)
-    return texture
   }
-  function render() {
-    if (requested.every(url => textures.get(url)?.image)) renderer.render(scene, camera)
+
+  function getTexture(url) {
+    if (!url) return { texture: null, ready: false, failed: false }
+    if (!textures.has(url)) {
+      textures.set(url, { texture: null, ready: false, failed: false })
+      loadWithRetry(url, url, 0)
+    }
+    return textures.get(url)
   }
+
   const material = new ShaderMaterial({
     uniforms: {
-      surface: { value: null }, terrain: { value: null },
-      styleId: { value: 0 }, light: { value: false }
+      surface: { value: null },
+      terrain: { value: null },
+      hasSurface: { value: false },
+      hasTerrain: { value: false },
+      styleId: { value: 0 },
+      light: { value: false }
     },
     vertexShader: `
       varying vec2 coords;
@@ -87,6 +123,8 @@ export function globe(canvas, onError) {
       varying vec3 norm;
       uniform sampler2D surface;
       uniform sampler2D terrain;
+      uniform bool hasSurface;
+      uniform bool hasTerrain;
       uniform int styleId;
       uniform bool light;
       void main() {
@@ -95,7 +133,8 @@ export function globe(canvas, onError) {
         float sunlight = max(0.0, dot(n, normalize(vec3(-0.65,0.8,0.3))));
         vec3 color;
         if (styleId == 0) {
-          vec3 sea = texture2D(surface, coords).rgb * vec3(1.0, 1.18, 1.25);
+          vec3 baseSea = mix(vec3(.022,.068,.155), vec3(.055,.165,.32), .48 * sunlight + .52 * n.z);
+          vec3 sea = hasSurface ? texture2D(surface, coords).rgb * vec3(1.0, 1.18, 1.25) : baseSea;
           vec3 atmosphere = mix(vec3(.10,.43,.94), vec3(.30,1.,.91), sunlight);
           color = sea + atmosphere * (.025 + .15*sunlight + .5*pow(edge,2.8));
           color += vec3(.63,.97,1.) * pow(edge,9.);
@@ -104,15 +143,16 @@ export function globe(canvas, onError) {
           vec3 slate = mix(vec3(.018,.03,.055), vec3(.115,.154,.21), .52 * sunlight + .45 * n.z);
           color = (light ? pearl : slate) + vec3(.23,.29,.37) * pow(edge, 7.);
         } else if (styleId == 2) {
-          vec3 mapColor = texture2D(surface, coords).rgb;
-          vec3 relief = texture2D(terrain, coords).rgb;
+          vec3 fallbackMap = light ? mix(vec3(.78,.86,.93), vec3(.93,.97,1.), n.z) : mix(vec3(.04,.09,.17), vec3(.10,.20,.32), n.z);
+          vec3 mapColor = hasSurface ? texture2D(surface, coords).rgb : fallbackMap;
+          vec3 reliefVal = hasTerrain ? texture2D(terrain, coords).rgb : vec3(.32);
           float glint = pow(max(dot(n, normalize(vec3(-.45,.62,.65))), 0.), 14.);
           color = mapColor * (.80 + .16 * sunlight + .12 * n.z);
-          color += (relief - .32) * (light ? .075 : .105);
+          color += (reliefVal - .32) * (light ? .075 : .105);
           color += vec3(.60,.84,1.) * (.12 * glint + .38 * pow(edge, 3.5));
         } else {
           // Keep the same filtered sample and light field during drag, spin and rest.
-          vec3 terrainColor = texture2D(terrain, coords, .25).rgb;
+          vec3 terrainColor = hasTerrain ? texture2D(terrain, coords, .25).rgb : mix(vec3(.05,.12,.24), vec3(.16,.34,.52), n.z);
           float diffuse = dot(n, normalize(vec3(-.58,.44,.68)));
           float shade = .54 + .56 * smoothstep(-.16,.67,diffuse);
           color = terrainColor * shade + vec3(.01,.025,.06);
@@ -137,6 +177,43 @@ export function globe(canvas, onError) {
     rings.add(line)
   }
   scene.add(rings)
+
+  // Eagerly warm up the default night texture
+  getTexture(night)
+
+  function draw(lat, lon, scale, mode, light, atlas) {
+    lastDrawArgs = [lat, lon, scale, mode, light, atlas]
+    const uniforms = material.uniforms
+    uniforms.styleId.value = { globe: 0, raster: 1, liquid: 2, atmosphere: 3 }[mode]
+    uniforms.light.value = light
+    const surfaceEntry = getTexture(mode === 'globe' ? night : mode === 'liquid' ? atlas : null)
+    const terrainEntry = getTexture(mode === 'liquid' || mode === 'atmosphere' ? relief : null)
+    uniforms.surface.value = surfaceEntry.ready ? surfaceEntry.texture : null
+    uniforms.hasSurface.value = surfaceEntry.ready
+    uniforms.terrain.value = terrainEntry.ready ? terrainEntry.texture : null
+    uniforms.hasTerrain.value = terrainEntry.ready
+    rings.visible = mode === 'globe'
+
+    // Show subtle glowing land lattice while night texture is loading or if it failed
+    const needNightFallbackLattice = mode === 'globe' && !surfaceEntry.ready
+    const showLattice = mode === 'raster' || needNightFallbackLattice
+    if (showLattice && !lattice) {
+      lattice = createLattice()
+      earth.add(lattice)
+    }
+    if (lattice) {
+      lattice.visible = showLattice
+      lattice.material.uniforms.light.value = light
+      lattice.material.uniforms.nightGlow.value = needNightFallbackLattice
+      const ratio = renderer.getPixelRatio()
+      lattice.material.uniforms.diameter.value = Math.min(4 * ratio, Math.max(1.7 * ratio, canvas.height * scale * .006))
+    }
+    earth.scale.setScalar(scale)
+    rings.scale.setScalar(scale)
+    earth.rotation.set(lat, -lon - Math.PI/2, 0, 'XYZ')
+    renderer.render(scene, camera)
+  }
+
   return {
     resize(width, height) {
       renderer.setPixelRatio(Math.min(devicePixelRatio, 2))
@@ -145,38 +222,17 @@ export function globe(canvas, onError) {
       camera.right = width/height
       camera.updateProjectionMatrix()
     },
-    draw(lat, lon, scale, mode, light, atlas) {
-      const uniforms = material.uniforms
-      uniforms.styleId.value = { globe: 0, raster: 1, liquid: 2, atmosphere: 3 }[mode]
-      uniforms.light.value = light
-      const surface = mode === 'globe' ? night : mode === 'liquid' ? atlas : null
-      const terrain = mode === 'liquid' || mode === 'atmosphere' ? relief : null
-      requested = [surface, terrain].filter(Boolean)
-      uniforms.surface.value = surface ? getTexture(surface) : null
-      uniforms.terrain.value = terrain ? getTexture(terrain) : null
-      rings.visible = mode === 'globe'
-      if (mode === 'raster' && !lattice) {
-        lattice = createLattice()
-        earth.add(lattice)
-      }
-      if (lattice) {
-        lattice.visible = mode === 'raster'
-        lattice.material.uniforms.light.value = light
-        const ratio = renderer.getPixelRatio()
-        lattice.material.uniforms.diameter.value = Math.min(4 * ratio, Math.max(1.7 * ratio, canvas.height * scale * .006))
-      }
-      earth.scale.setScalar(scale)
-      rings.scale.setScalar(scale)
-      earth.rotation.set(lat, -lon - Math.PI/2, 0, 'XYZ')
-      render()
-    },
+    draw,
     dispose() {
       disposed = true
+      for (const timer of timers) clearTimeout(timer)
+      timers.clear()
       scene.traverse(item => {
         item.geometry?.dispose()
         item.material?.dispose()
       })
-      for (const texture of textures.values()) texture.dispose()
+      for (const entry of textures.values()) entry.texture?.dispose()
+      textures.clear()
       renderer.dispose()
     }
   }

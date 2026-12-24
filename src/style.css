@@ -150,9 +150,10 @@ nav svg { width:16px; height:16px; stroke-width:2 }
 .live { color:var(--green) }
 i { width:6px; height:6px; border-radius:50%; background:currentColor; display:block; flex-shrink:0 }
 .status i { box-shadow:0 0 0 3px color-mix(in srgb,currentColor 18%,transparent) }
-.overview { display:grid; grid-template-columns: .94fr 1.06fr; align-items:center; gap:22px; margin:4px 0 18px }
+.overview { display:grid; grid-template-columns: .94fr 1.06fr; align-items:start; gap:22px; margin:8px 0 18px }
 .overview.map-left { grid-template-columns: 1.06fr .94fr }
 .overview.map-left .world { order:-1 }
+.overview.map-left .map-tools { justify-content:flex-start }
 .home-stack { display:grid; gap:0 }
 .home-stack.is-editing { gap:14px; padding-bottom:76px }
 .home-block { min-width:0; transition:opacity .16s ease,transform .16s ease }
@@ -293,25 +294,27 @@ button.stat-card[aria-pressed=true] {
 .marker:hover,.marker:focus-visible,.marker.selected { z-index:4; color:white; opacity:1 !important }
 .marker span {
   position:absolute; left:50%; bottom:19px; transform:translateX(-50%);
-  white-space:nowrap; max-width:126px; overflow:hidden; text-overflow:ellipsis;
-  font-size:11px; background:#0b2239e0; backdrop-filter:blur(6px); border:1px solid #a6dbfb44; border-radius:7px;
-  padding:2px 7px; line-height:16px; pointer-events:none;
-  opacity:1; transition:opacity .2s ease,border-color .16s ease;
+  white-space:nowrap;
+  font-size:11.5px; font-weight:540; background:rgba(8,22,38,.92); border:1px solid rgba(166,219,251,.36); border-radius:7px;
+  padding:2px 8px; line-height:16px; pointer-events:none;
+  box-shadow:0 3px 10px rgba(2,10,22,.42);
+  opacity:var(--label-alpha, 0);
   backface-visibility:hidden; -webkit-font-smoothing:antialiased;
 }
 .marker b { margin-left:5px; color:#78ffdb }
-.marker .crowded { opacity:0 }
 .marker:hover span,.marker:focus-visible span,.marker.selected span { opacity:1; border-color:#78ffdb }
-.map-tools { display:flex; flex-wrap:wrap; justify-content:center; gap:8px }
+.map-tools { display:flex; flex-wrap:wrap; justify-content:flex-end; align-items:center; gap:8px }
 .segment,.search,select { border:1px solid var(--line); background:var(--soft); border-radius:var(--control-radius); color:var(--sub) }
 .map-tools .segment {
-  background:rgb(var(--rgb) / .58);
-  -webkit-backdrop-filter:var(--glass-filter); backdrop-filter:var(--glass-filter);
-  box-shadow:inset 0 1px var(--glass-highlight),0 4px 14px var(--glass-shadow);
+  padding:4px; gap:2px; border-radius:12px;
+  color:var(--sub);
 }
-.map-tools .modes button { width:auto; padding:0 11px; font-size:12.5px; font-weight:560 }
+.map-tools .segment button { height:34px; border-radius:8px }
+.map-tools .map-controls button { width:34px }
+.map-tools .modes button { width:auto; padding:0 12px; font-size:13px; font-weight:560 }
 .map-tools button:disabled { opacity:.38; cursor:default; background:transparent }
-.map-tools svg,.tools svg { width:15px; height:15px }
+.map-tools svg { width:16px; height:16px; stroke-width:2 }
+.tools svg { width:15px; height:15px }
 .overview.compact { grid-template-columns:1fr; margin:8px 0 18px }
 .compact .totals { grid-template-columns:1.15fr .85fr; gap:12px; align-items:stretch }
 .compact .totals.single-block { grid-template-columns:1fr }
@@ -551,6 +554,7 @@ dialog.drawer::backdrop,#challenge { background:rgba(2,8,20,.52); backdrop-filte
 }
 @media (max-width:860px) {
   .overview,.compact .totals { grid-template-columns:1fr }
+  .map-tools,.overview.map-left .map-tools { justify-content:center }
   .totals { gap:10px }
   .numbers,.compact .numbers { grid-template-columns:repeat(4,minmax(0,1fr)); gap:8px }
   .stat-card { padding:10px 11px; gap:8px }
@@ -582,9 +586,11 @@ dialog.drawer::backdrop,#challenge { background:rgba(2,8,20,.52); backdrop-filte
   .flow-footer .spark { width:44px; height:18px }
   .projection { height:236px }
   .projection.flat { height:min(54vw,290px) }
-  .map-tools { gap:5px }
-  .map-tools .modes button { padding:0 7px; font-size:12px }
-  .map-tools .segment { padding:2px; gap:1px }
+  .map-tools { gap:6px }
+  .map-tools .segment { padding:3px; gap:1px }
+  .map-tools .segment button { height:30px }
+  .map-tools .map-controls button { width:30px }
+  .map-tools .modes button { padding:0 8px; font-size:12px }
   .toolbar { padding:8px; border-radius:12px; margin-bottom:12px }
   .tabs,.region-tabs { gap:4px }
   .tabs button { padding:5px 9px; font-size:12px }

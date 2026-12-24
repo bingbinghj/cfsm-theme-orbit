@@ -1,5 +1,5 @@
 import { request, jwt } from './http'
-import { primary, preferences, config } from './config'
+import { primary, preferences, config, theme } from './config'
 
 export const ranges = [0.167, 0.5, 1, 6, 12, 24, 48, 96, 168]
 export const getServers = site => request(site, '/api/servers')
@@ -10,7 +10,8 @@ export const getHistory = (site, id, hours) => {
 }
 
 export async function saveOptions() {
-  const theme_options = { ...config.theme_options, orbit: { ...config.theme_options?.orbit, ...preferences } }
+  const snapshot = { ...preferences, theme: theme.value }
+  const theme_options = { ...config.theme_options, orbit: { ...config.theme_options?.orbit, ...snapshot } }
   const data = await request(primary, '/api/theme_options', { theme_options })
   config.theme_options = data.theme_options || theme_options
 }

@@ -93,16 +93,12 @@ const probeItems = computed(() => preferences.probeOrder.map(key => [key, lineNa
 function sectionEnabled(key) {
   if (key === 'overview') return preferences.widgets.overviewStats || preferences.widgets.overviewFlows || preferences.map !== 'hidden'
   if (key === 'toolbar') return preferences.widgets.toolbar
-  if (key === 'backhaul') return preferences.widgets.backhaul
   return true
 }
 function toggleSectionEnabled(key) {
   if (key === 'servers') return
   if (key === 'toolbar') preferences.widgets.toolbar = !preferences.widgets.toolbar
-  else if (key === 'backhaul') {
-    preferences.widgets.backhaul = !preferences.widgets.backhaul
-    preferences.backhaul = preferences.widgets.backhaul
-  } else if (key === 'overview') {
+  else if (key === 'overview') {
     const next = !sectionEnabled('overview')
     preferences.widgets.overviewStats = next
     preferences.widgets.overviewFlows = next
@@ -112,7 +108,6 @@ function toggleSectionEnabled(key) {
 }
 function toggleWidget(key) {
   preferences.widgets[key] = !preferences.widgets[key]
-  if (key === 'backhaul') preferences.backhaul = preferences.widgets.backhaul
 }
 function setFlagGroup(target, mode, coreKeys = []) {
   for (const key of Object.keys(target)) {
@@ -274,6 +269,15 @@ async function save() {
               </button>
             </div>
           </section>
+          <section class="settings-section">
+            <div class="row">
+              <h3 class="section-title">{{ t('标签页图标','Tab Icon') }}</h3>
+              <button v-if="preferences.favicon" class="link-btn" type="button" @click="preferences.favicon = ''">{{ t('恢复默认','Default') }}</button>
+            </div>
+            <input type="url" :aria-label="t('标签页图标地址','Tab icon URL')"
+              placeholder="https://…"
+              v-model.trim="preferences.favicon" autocomplete="off" spellcheck="false">
+          </section>
         </template>
 
         <template v-else-if="drawerTab === 'widgets'">
@@ -314,7 +318,7 @@ async function save() {
           <section class="settings-section">
             <div class="row">
               <h3 class="section-title">{{ t('首页控件','Home Widgets') }}</h3>
-              <button class="link-btn" type="button" @click="setFlagGroup(preferences.widgets, 'all'); preferences.backhaul = true">{{ t('全部开启','Enable all') }}</button>
+              <button class="link-btn" type="button" @click="setFlagGroup(preferences.widgets, 'all')">{{ t('全部开启','Enable all') }}</button>
             </div>
             <div class="drag-list compact-list" role="group" :aria-label="t('首页子控件开关','Home sub-widgets')">
               <div v-for="key in preferences.homeWidgetOrder" :key="key" class="drag-row"
@@ -392,7 +396,7 @@ async function save() {
               <h3 class="section-title">{{ t('监控图表','Charts') }}</h3>
               <div class="inline">
                 <button class="link-btn" type="button" @click="setFlagGroup(preferences.detailCharts, 'all')">{{ t('全选','All') }}</button>
-                <button class="link-btn" type="button" @click="setFlagGroup(preferences.detailCharts, 'core', ['backhaul','cpu','memory','network','load','ping','loss'])">{{ t('核心','Core') }}</button>
+                <button class="link-btn" type="button" @click="setFlagGroup(preferences.detailCharts, 'core', ['cpu','memory','network','load','ping','loss'])">{{ t('核心','Core') }}</button>
               </div>
             </div>
             <div class="drag-list compact-list" role="group" :aria-label="t('探针详情监控图表','Monitoring charts')">
@@ -408,7 +412,7 @@ async function save() {
                   <span>{{ labelFrom(detailChartKeys, key) }}</span>
                 </span>
                 <div class="inline">
-                  <button v-if="key !== 'backhaul'" type="button" class="mini-icon-btn"
+                  <button type="button" class="mini-icon-btn"
                     :aria-pressed="preferences.expandedCharts.includes(key)"
                     :title="preferences.expandedCharts.includes(key) ? t('双列显示','Half width') : t('全宽展开','Full width')"
                     @click="toggleChartExpanded(key)">
@@ -425,9 +429,9 @@ async function save() {
       <div class="settings-actions">
         <button class="save" @click="saveBrowser(false)" :disabled="!canSave"><Monitor />{{ t('保存到此浏览器','Save locally') }}</button>
         <button class="restore" @click="saveBrowser(true)" :disabled="processing"><Undo2 />{{ t('使用全站默认','Use site defaults') }}</button>
-        <small v-if="file">{{ t('本地图片仅保存在此浏览器','Local images are saved only in this browser') }}</small>
-        <button v-else-if="config.authorization && jwt()" class="save primary-save" @click="save" :disabled="saving || !canSave"><Save />{{ t('保存为全站默认设置','Save site defaults') }}</button>
-        <a v-else :href="adminURL()">{{ t('登录后台以保存全站设置','Sign in to save site defaults') }}</a>
+        <small v-if="file">{{ t('本地图片仅存当前浏览器','Saved in this browser only') }}</small>
+        <button v-else-if="config.authorization && jwt()" class="save primary-save" @click="save" :disabled="saving || !canSave"><Save />{{ t('保存全站默认','Save site default') }}</button>
+        <a v-else :href="adminURL()">{{ t('登录后台保存全站设置','Sign in to save site defaults') }}</a>
         <span v-if="feedback" role="status">{{ feedback }}</span>
       </div>
     </div>

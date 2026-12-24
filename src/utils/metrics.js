@@ -95,11 +95,23 @@ export function gpuMetric(gpu, field) {
   return Number.isFinite(value) ? value : null
 }
 const names = new Map()
+const shortZhRegions = {
+  HK: '香港', MO: '澳门', TW: '台湾', CN: '中国',
+  AE: '阿联酋', BA: '波黑', CF: '中非', CD: '刚果(金)', CG: '刚果(布)',
+  DO: '多米尼加', GQ: '赤道几内亚', MK: '北马其顿', PG: '巴新',
+  TT: '特多', VC: '圣文森特', KN: '圣基茨', AG: '安提瓜', ST: '圣普',
+  FM: '密克罗尼西亚', MH: '马绍尔', SB: '所罗门', PS: '巴勒斯坦', VA: '梵蒂冈',
+  GB: '英国', US: '美国', KR: '韩国', KP: '朝鲜', JP: '日本', SG: '新加坡'
+}
 export function regionName(code) {
   if (!/^[a-z]{2}$/i.test(code)) return code || t('未知', 'Unknown')
-  const locale = t('zh-CN','en')
+  const upper = code.toUpperCase()
+  const locale = t('zh-CN', 'en')
+  if (locale === 'zh-CN' && shortZhRegions[upper]) return shortZhRegions[upper]
   if (!names.has(locale)) names.set(locale, new Intl.DisplayNames([locale], { type: 'region' }))
-  return names.get(locale).of(code.toUpperCase())
+  const resolved = names.get(locale).of(upper) || upper
+  if (locale === 'zh-CN') return resolved.replace(/^中国(.+?)(?:特别行政区|省)$/, '$1')
+  return resolved
 }
 export function expireBadge(expireDate) {
   const raw = String(expireDate ?? '').trim()

@@ -15,7 +15,7 @@ const locations = [
   ['FR','法国 · 巴黎','欧洲','Debian 12',2,'','€','0','month','1','0',1024],
   ['CA','加拿大 · 多伦多','美洲','Ubuntu 22.04',8,'','$','55','year','1','1',2048],
   ['IN','印度 · 孟买','亚洲','Debian 12',4,'','$','5','month','1','0',1024],
-  ['HK','香港 · 荃湾','亚洲','Debian 12',2,'CT:CN2 GIA,CM:CMI','HK$','68','month','1','1',0]
+  ['MO','澳门 · 氹仔','亚洲','Debian 12',2,'CT:CN2 GIA,CM:CMI','MOP$','68','month','1','1',0]
 ]
 const sequence = length => Array.from({ length }, (_, i) => i)
 function metrics(i, timestamp) {
