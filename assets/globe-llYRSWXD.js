@@ -1,4 +1,4 @@
-import{ag as ta}from"./index-BjfFabYL.js";/**
+import{ag as ta}from"./index-CLsDl5Mp.js";/**
  * @license
  * Copyright 2010-2025 Three.js Authors
  * SPDX-License-Identifier: MIT
