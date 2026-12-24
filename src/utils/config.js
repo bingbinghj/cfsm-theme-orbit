@@ -83,6 +83,7 @@ function normalizeOrder(incoming, allowed) {
 function createDefaults() {
   return {
     theme: '',
+    title: '',
     favicon: '',
     layout: 'grid', map: 'globe', mapSide: 'right', accent: 'mint', opacity: 60,
     wallpaper: 'site', image: '', shade: 70, blur: 22,
@@ -169,6 +170,7 @@ function applyFlags(target, incoming) {
 function applyOptions(options, local = false) {
   if (!options) return
   if (['auto', 'dark', 'light'].includes(options.theme)) preferences.theme = options.theme
+  if (typeof options.title === 'string') preferences.title = options.title.trim()
   if (typeof options.favicon === 'string') preferences.favicon = options.favicon.trim()
   if (['grid', 'list'].includes(options.layout)) preferences.layout = options.layout
   if (options.map === 'hidden' || mapModes.some(([id]) => id === options.map)) preferences.map = options.map
@@ -241,6 +243,8 @@ watchEffect(() => {
   root.style.setProperty('--opacity', preferences.opacity / 100)
   root.style.setProperty('--shade', preferences.shade / 100)
   root.style.setProperty('--blur', preferences.blur + 'px')
+  const nextTitle = preferences.title || '\u200b'
+  if (document.title !== nextTitle) document.title = nextTitle
   const icon = document.querySelector('link[rel="icon"]')
   if (icon) {
     const nextHref = safeFaviconUrl(preferences.favicon)

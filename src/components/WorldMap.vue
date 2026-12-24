@@ -2,7 +2,7 @@
 import { ref, computed, watch, onMounted, onUnmounted } from 'vue'
 import { Plus, Minus, LocateFixed, Play, Pause } from 'lucide-vue-next'
 import coordinates from '../regions.json'
-import { isDark, mapModes, preferences, t } from '../utils/config'
+import { isDark, layoutEditing, mapModes, preferences, t } from '../utils/config'
 import { regionName } from '../utils/metrics'
 import { pageActive } from '../composables/usePageActivity'
 import darkAtlas from '../atlas-dark.webp'
@@ -25,6 +25,12 @@ const zoom = ref(1)
 const flatStyle = ref({})
 const pointers = new Map()
 const rad = Math.PI / 180
+const mobileQuery = matchMedia('(max-width: 720px)')
+const mobile = ref(mobileQuery.matches)
+const onMobileChange = e => { mobile.value = e.matches }
+const navReady = ref(false)
+const inlineTools = computed(() => mobile.value || layoutEditing.value || !navReady.value)
+
 let width = 0, height = 0, lat = 0, lon = 0
 let offsetX = 0, offsetY = 0
 let globe, drag, observer, visibilityObserver, animation, disposed, lastFrame, initializing
@@ -44,14 +50,10 @@ function reset() {
   center()
 }
 function radius() {
-  return Math.min(width * .35, height * .465) * zoom.value
+  return Math.min(width * .36, height * .47) * zoom.value
 }
 function clampPosition(value, limit) {
   return Math.max(-limit, Math.min(limit, value))
-}
-function snap(value) {
-  const dpr = Math.min(window.devicePixelRatio || 1, 2)
-  return Math.round(value * dpr) / dpr
 }
 function draw() {
   if (!width || !height) return
@@ -75,15 +77,21 @@ function draw() {
     const y = Math.sin(latitude)
     const z = Math.cos(latitude) * Math.cos(delta)
     const depth = flat.value ? 1 : z * Math.cos(lat) + y * Math.sin(lat)
-    if (!flat.value && depth < .02) continue
-    const left = snap(width/2 + (flat.value ? offsetX + b / 360 * mapWidth : r * Math.cos(latitude) * Math.sin(delta)))
-    const top = snap(height/2 + (flat.value ? offsetY - a / 360 * mapWidth : -r * (y * Math.cos(lat) - z * Math.sin(lat))))
+    if (!flat.value && depth < .04) continue
+    const left = width/2 + (flat.value ? offsetX + b / 360 * mapWidth : r * Math.cos(latitude) * Math.sin(delta))
+    const top = height/2 + (flat.value ? offsetY - a / 360 * mapWidth : -r * (y * Math.cos(lat) - z * Math.sin(lat)))
     if (left < 0 || left > width || top < 0 || top > height) continue
-    const dotAlpha = flat.value ? 1 : Math.min(1, Math.max(0, (depth - .02) / .18))
-    byCode.set(code, { code, left, top, depth, dotAlpha, labelAlpha: 0 })
+    byCode.set(code, {
+      code,
+      left,
+      top,
+      depth,
+      edge: !flat.value && depth < .18,
+      show: false
+    })
   }
 
-  // Evaluate label visibility in stable priority order with wide hysteresis to prevent flicker
+  // Stable priority order with wide hysteresis so labels never flicker or re-rasterize per frame
   const priority = [...byCode.values()].sort((a, b) =>
     Number(b.code === props.selected) - Number(a.code === props.selected) ||
     (props.regions[b.code] || 0) - (props.regions[a.code] || 0) ||
@@ -93,23 +101,22 @@ function draw() {
   const nextVisible = new Set()
   const showLabels = preferences.map === 'globe' && !fallback.value
   for (const point of priority) {
-    const isSelected = point.code === props.selected
-    const wasShown = visibleLabels.has(point.code)
-    const inBounds = point.top >= 26 && point.top <= height - 10 && point.left >= 48 && point.left <= width - 48
-    if (isSelected) {
-      point.labelAlpha = 1
+    if (point.code === props.selected) {
+      point.show = true
       nextVisible.add(point.code)
       placed.push(point)
       continue
     }
-    if (!showLabels || !inBounds) continue
-    const minDepth = wasShown ? .20 : .34
+    if (!showLabels) continue
+    const wasShown = visibleLabels.has(point.code)
+    const minDepth = wasShown ? .22 : .36
     const minX = wasShown ? 66 : 92
-    const minY = wasShown ? 20 : 28
-    if (point.depth >= minDepth && !placed.some(p => Math.abs(point.top - p.top) < minY && Math.abs(point.left - p.left) < minX)) {
-      const fade = Math.min(1, Math.max(0, (point.depth - .20) / .18))
-      const edgeX = Math.min(1, Math.max(0, Math.min(point.left - 44, width - 44 - point.left) / 22))
-      point.labelAlpha = +(fade * edgeX).toFixed(3)
+    const minY = wasShown ? 22 : 30
+    const padX = wasShown ? 38 : 50
+    const inBounds = point.top >= 26 && point.top <= height - 10 && point.left >= padX && point.left <= width - padX
+    if (inBounds && point.depth >= minDepth &&
+        !placed.some(p => Math.abs(point.top - p.top) < minY && Math.abs(point.left - p.left) < minX)) {
+      point.show = true
       nextVisible.add(point.code)
       placed.push(point)
     }
@@ -117,7 +124,7 @@ function draw() {
   visibleLabels.clear()
   for (const code of nextVisible) visibleLabels.add(code)
 
-  // Keep deterministic DOM order by code so Vue never shuffles marker nodes between frames
+  // Fixed DOM order by code keeps GPU compositor layers intact without jitter
   markers.value = [...byCode.values()]
 }
 function setZoom(value) {
@@ -236,6 +243,8 @@ watch(fallback, unavailable => {
   draw()
 })
 onMounted(() => {
+  navReady.value = Boolean(document.getElementById('nav-map-tools'))
+  mobileQuery.addEventListener('change', onMobileChange)
   observer = new ResizeObserver(resize)
   observer.observe(frame.value)
   if ('IntersectionObserver' in window) {
@@ -249,6 +258,7 @@ onMounted(() => {
 })
 onUnmounted(() => {
   disposed = true
+  mobileQuery.removeEventListener('change', onMobileChange)
   cancelAnimationFrame(animation)
   observer.disconnect()
   visibilityObserver?.disconnect()
@@ -258,30 +268,32 @@ onUnmounted(() => {
 
 <template>
   <section class="world" :aria-label="t('地区分布','Regions')">
-    <div class="map-tools">
-      <div v-if="!fallback" class="segment modes glass" role="group" :aria-label="t('地图样式','Map style')">
-        <button v-for="[id,zh,en] in mapModes" :key="id" :aria-pressed="preferences.map === id"
-          @click="preferences.map = id">{{ t(zh,en) }}</button>
+    <Teleport to="#nav-map-tools" :disabled="inlineTools">
+      <div class="map-tools">
+        <div v-if="!fallback" class="segment modes glass" role="group" :aria-label="t('地图样式','Map style')">
+          <button v-for="[id,zh,en] in mapModes" :key="id" :aria-pressed="preferences.map === id"
+            @click="preferences.map = id">{{ t(zh,en) }}</button>
+        </div>
+        <div class="segment map-controls glass">
+          <button :title="t('放大','Zoom in')" :disabled="zoom >= 4" @click="setZoom(zoom * 1.25)"><Plus /></button>
+          <button :title="t('缩小','Zoom out')" :disabled="zoom <= 1" @click="setZoom(zoom / 1.25)"><Minus /></button>
+          <button :title="t('复位','Recenter')" @click="reset"><LocateFixed /></button>
+          <button v-if="!fallback" :disabled="flat" :title="spinning ? t('暂停','Pause') : t('旋转','Rotate')" :aria-pressed="spinning" @click="rotate = !rotate">
+            <component :is="spinning ? Pause : Play" />
+          </button>
+        </div>
       </div>
-      <div class="segment map-controls glass">
-        <button :title="t('放大','Zoom in')" :disabled="zoom >= 4" @click="setZoom(zoom * 1.25)"><Plus /></button>
-        <button :title="t('缩小','Zoom out')" :disabled="zoom <= 1" @click="setZoom(zoom / 1.25)"><Minus /></button>
-        <button :title="t('复位','Recenter')" @click="reset"><LocateFixed /></button>
-        <button v-if="!fallback" :disabled="flat" :title="spinning ? t('暂停','Pause') : t('旋转','Rotate')" :aria-pressed="spinning" @click="rotate = !rotate">
-          <component :is="spinning ? Pause : Play" />
-        </button>
-      </div>
-    </div>
+    </Teleport>
     <div ref="frame" class="projection" :class="{ flat }" @pointerdown="begin" @pointermove="move"
       @lostpointercapture="end" @wheel="wheel">
       <img v-if="flat" :src="atlas" :style="flatStyle" draggable="false" alt="" @error="failure = t('地图加载失败','Map unavailable')">
       <canvas v-show="!flat" ref="canvas" @webglcontextlost="fallback = true" />
       <button v-for="point in markers" :key="point.code" class="marker"
-        :class="{ selected: selected === point.code, offline: !online[point.code] }"
+        :class="{ selected: selected === point.code, offline: !online[point.code], edge: point.edge }"
         :aria-label="regionName(point.code) + ' ' + regions[point.code]"
-        :style="{ transform: `translate3d(${point.left}px, ${point.top}px, 0) translate(-50%, -50%)`, opacity: point.dotAlpha }"
+        :style="{ transform: `translate3d(${(point.left - 10).toFixed(2)}px, ${(point.top - 10).toFixed(2)}px, 0)` }"
         @click="emit('select', point.code)">
-        <span :style="{ '--label-alpha': point.labelAlpha }">{{ regionName(point.code) }}<b>{{ regions[point.code] }}</b></span>
+        <span :class="{ visible: point.show }">{{ regionName(point.code) }}<b>{{ regions[point.code] }}</b></span>
       </button>
     </div>
     <small v-if="failure" role="alert">{{ failure }}</small>

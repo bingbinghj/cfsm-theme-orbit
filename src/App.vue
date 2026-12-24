@@ -146,6 +146,7 @@ async function save() {
 <template>
   <div ref="wallpaperLayer" aria-hidden="true" :style="{ '--exposure': exposure }"></div>
   <nav class="shell">
+    <div id="nav-map-tools" class="nav-map-slot" />
     <div class="actions glass">
       <button :title="isDark ? t('浅色','Light') : t('深色','Dark')" :aria-label="isDark ? t('浅色','Light') : t('深色','Dark')"
         @click="theme = isDark ? 'light' : 'dark'"><Sun v-if="isDark"/><Moon v-else/></button>
@@ -271,10 +272,19 @@ async function save() {
           </section>
           <section class="settings-section">
             <div class="row">
-              <h3 class="section-title">{{ t('标签页图标','Tab Icon') }}</h3>
+              <h3 class="section-title">{{ t('标题','Title') }}</h3>
+              <button v-if="preferences.title" class="link-btn" type="button" @click="preferences.title = ''">{{ t('清空','Clear') }}</button>
+            </div>
+            <input type="text" :aria-label="t('标题','Title')"
+              :placeholder="t('留空仅显示图标','Leave empty for icon only')"
+              v-model.trim="preferences.title" autocomplete="off">
+          </section>
+          <section class="settings-section">
+            <div class="row">
+              <h3 class="section-title">{{ t('图标','Icon') }}</h3>
               <button v-if="preferences.favicon" class="link-btn" type="button" @click="preferences.favicon = ''">{{ t('恢复默认','Default') }}</button>
             </div>
-            <input type="url" :aria-label="t('标签页图标地址','Tab icon URL')"
+            <input type="url" :aria-label="t('图标','Icon')"
               placeholder="https://…"
               v-model.trim="preferences.favicon" autocomplete="off" spellcheck="false">
           </section>
